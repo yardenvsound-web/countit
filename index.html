@@ -9,11 +9,43 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400&family=Heebo:wght@500;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
-  <main class="page">
-    <!-- Skeleton only. Login form is built in Milestone 2. -->
+<body class="is-loading">
+  <main class="page login">
+    <!-- Default Countit logo. Milestone 6 replaces it with the business logo when one is uploaded. -->
+    <img class="login-logo" id="login-logo" src="images/countit-logo.jpg" alt="Countit - ספירה וניהול מלאי בקלות"
+      width="160" height="160">
     <h1>כניסה לעסק</h1>
+    <p class="business-code" id="business-code" hidden>
+      קוד עסק: <bdi dir="ltr" class="business-code__value" id="business-code-value"></bdi>
+      <a href="index.html?switch=1" id="switch-business">החלפת עסק</a>
+    </p>
+    <form id="login-form" class="form" novalidate>
+      <div class="field" id="field-slug">
+        <label for="slug">קוד עסק</label>
+        <input id="slug" name="slug" type="text" autocomplete="organization" autocapitalize="off"
+          autocorrect="off" spellcheck="false" dir="ltr" aria-describedby="slug-error">
+        <p class="field-error" id="slug-error"></p>
+      </div>
+      <div class="field">
+        <label for="username">שם משתמש</label>
+        <input id="username" name="username" type="text" autocomplete="username" autocapitalize="off"
+          autocorrect="off" spellcheck="false" dir="ltr" aria-describedby="username-error">
+        <p class="field-error" id="username-error"></p>
+      </div>
+      <div class="field">
+        <label for="password">סיסמה</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" dir="ltr"
+          aria-describedby="password-error">
+        <p class="field-error" id="password-error"></p>
+      </div>
+      <button type="submit" class="btn btn-primary">כניסה</button>
+      <p class="form-error" id="login-message" role="alert"></p>
+    </form>
     <p class="footer-note text-small">Countit - ספירת מלאי משותפת</p>
   </main>
+  <script type="module">
+    import { initLoginPage } from "./js/auth.js";
+    initLoginPage();
+  </script>
 </body>
 </html>

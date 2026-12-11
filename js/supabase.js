@@ -1,5 +1,79 @@
-// Creates the shared Supabase client (public key only; data is protected by RLS).
+// Creates the shared Supabase client (public key only; data is protected by RLS),
+// and checks the session + loads the user's profile and business on every inner page.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const SLUG_KEY = "countit_slug";
+
+export function getSavedSlug() {
+  return localStorage.getItem(SLUG_KEY) || "";
+}
+
+export function saveSlug(slug) {
+  localStorage.setItem(SLUG_KEY, slug);
+}
+
+// Login page URL, keeping the business code so the user does not have to type it again
+export function loginUrl() {
+  const slug = getSavedSlug();
+  return slug ? `index.html?b=${encodeURIComponent(slug)}` : "index.html";
+}
+
+// Loads profile + business of the signed-in user.
+// Returns null when there is no session, or when the user is inactive:
+// my_business_id() is null for inactive users, so RLS hides even their own profile row.
+export async function fetchSession() {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return null;
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("id, business_id, username, display_name, role")
+    .eq("id", session.user.id)
+    .maybeSingle();
+  if (profileError) throw profileError;
+  if (!profile) return { inactive: true };
+
+  const { data: business, error: businessError } = await supabase
+    .from("businesses")
+    .select("id, slug, name, current_count_id, show_prices_to_employees")
+    .eq("id", profile.business_id)
+    .maybeSingle();
+  if (businessError) throw businessError;
+  if (!business) return { inactive: true };
+
+  return { user: session.user, profile, business };
+}
+
+// A promise that never settles: stops the page script while the browser navigates away
+const STOP = () => new Promise(() => {});
+
+// Guard for inner pages. Redirects away when not allowed; otherwise reveals the page.
+export async function loadSession({ ownerOnly = false } = {}) {
+  let result;
+  try {
+    result = await fetchSession();
+  } catch {
+    document.body.classList.remove("is-loading");
+    document.body.innerHTML =
+      '<main class="page"><p class="form-error" role="alert">אין חיבור לאינטרנט. נסו לרענן את הדף.</p></main>';
+    return STOP();
+  }
+
+  if (!result || result.inactive) {
+    if (result?.inactive) await supabase.auth.signOut();
+    location.replace(loginUrl());
+    return STOP();
+  }
+
+  if (ownerOnly && result.profile.role !== "owner") {
+    location.replace("products.html");
+    return STOP();
+  }
+
+  saveSlug(result.business.slug);
+  document.body.classList.remove("is-loading");
+  return result;
+}

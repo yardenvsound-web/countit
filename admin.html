@@ -9,10 +9,16 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400&family=Heebo:wght@500;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="is-loading">
   <main class="page page--wide">
-    <!-- Skeleton only. Admin tools are built in Milestones 4-7. -->
-    <h1>ניהול העסק</h1>
+    <!-- Admin tools are built in Milestones 4-7. -->
+    <p class="text-small">כלי הניהול ייבנו בשלבים הבאים.</p>
   </main>
+  <script type="module">
+    import { loadSession } from "./js/supabase.js";
+    import { renderTopbar } from "./js/auth.js";
+    const session = await loadSession({ ownerOnly: true });
+    renderTopbar(session, { variant: "admin" });
+  </script>
 </body>
 </html>
