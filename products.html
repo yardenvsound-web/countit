@@ -9,16 +9,59 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400&family=Heebo:wght@500;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body class="is-loading">
-  <main class="page">
-    <!-- Product list (search, cards, bottom nav) is built in Milestone 3. -->
-    <p class="text-small">רשימת המוצרים תיבנה בשלב הבא.</p>
+<body class="is-loading has-bottom-nav">
+  <main class="page products-page">
+    <h1 class="visually-hidden">רשימת המוצרים</h1>
+
+    <div class="search">
+      <label for="search" class="visually-hidden">חיפוש מוצר</label>
+      <svg class="icon search__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input id="search" type="search" placeholder="חפש מוצר לפי שם..." autocomplete="off">
+    </div>
+
+    <a class="btn btn-primary add-product" id="add-product" href="new-product.html">+ הוספת מוצר חדש</a>
+
+    <p class="form-error page-error" id="page-error" role="alert"></p>
+    <p class="text-small list-status" id="list-status" role="status">טוען מוצרים...</p>
+
+    <ul class="product-list" id="product-list" aria-label="מוצרים"></ul>
+
+    <div class="empty-state card" id="empty-state" hidden>
+      <p><strong>לא נמצא מוצר</strong></p>
+      <a class="btn btn-secondary" id="empty-add" href="new-product.html">+ הוספת מוצר חדש</a>
+    </div>
   </main>
+
+  <nav class="bottom-nav" aria-label="ניווט תחתון">
+    <a class="bottom-nav__item is-active" href="products.html" aria-current="page">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/></svg>
+      רשימת מוצרים
+    </a>
+    <a class="bottom-nav__item" id="nav-add" href="new-product.html">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      הוספת מוצר
+    </a>
+  </nav>
+
+  <dialog class="dialog" id="edit-dialog" aria-labelledby="edit-title">
+    <form class="form" id="edit-form" method="dialog" novalidate>
+      <h2 id="edit-title">עריכת מוצר</h2>
+      <div class="form" id="edit-fields"></div>
+      <p class="form-error" id="edit-error" role="alert"></p>
+      <div class="button-row">
+        <button type="submit" class="btn btn-primary" id="edit-save">שמור</button>
+        <button type="button" class="btn btn-secondary" id="edit-cancel">ביטול</button>
+      </div>
+    </form>
+  </dialog>
+
   <script type="module">
     import { loadSession } from "./js/supabase.js";
     import { renderTopbar } from "./js/auth.js";
+    import { initProductsPage } from "./js/products.js";
     const session = await loadSession();
     renderTopbar(session);
+    initProductsPage(session);
   </script>
 </body>
 </html>

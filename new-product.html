@@ -10,13 +10,42 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="is-loading">
+  <header class="topbar">
+    <div class="topbar__inner">
+      <div class="logo-placeholder logo-placeholder--small" aria-hidden="true">לוגו</div>
+      <div class="topbar__text">
+        <h1 class="topbar__title topbar__title--page">הוספת מוצר חדש לעסק</h1>
+      </div>
+      <a class="back-link" href="products.html">
+        חזרה
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+      </a>
+    </div>
+  </header>
+
   <main class="page">
-    <!-- New product form and its header are built in Milestone 3. -->
-    <h1>הוספת מוצר חדש לעסק</h1>
+    <form class="form" id="product-form" novalidate>
+      <div class="form" id="product-fields"></div>
+
+      <div class="warning-card" id="duplicate-warning" role="alert" hidden>
+        <p class="warning-card__text" id="duplicate-text"></p>
+        <div class="button-row">
+          <a class="btn btn-secondary" id="duplicate-go" href="products.html">עבור למוצר הקיים</a>
+          <button type="button" class="btn btn-secondary" id="duplicate-continue">הקם בכל זאת</button>
+        </div>
+      </div>
+
+      <p class="form-error" id="form-error" role="alert"></p>
+      <button type="submit" class="btn btn-primary" id="save">שמור והוסף לרשימה</button>
+      <a class="btn btn-secondary" href="products.html">ביטול</a>
+    </form>
   </main>
+
   <script type="module">
     import { loadSession } from "./js/supabase.js";
-    await loadSession();
+    import { initNewProductPage } from "./js/new-product.js";
+    const session = await loadSession();
+    initNewProductPage(session);
   </script>
 </body>
 </html>

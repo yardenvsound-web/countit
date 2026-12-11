@@ -1,1 +1,133 @@
-// new-product.js: implemented in Milestone 3.
+// New product form: validation, "name already exists" warning, and saving.
+// A product created with a quantity is also its first count (spec/ARCHITECTURE.md assumption 4).
+import { supabase } from "./supabase.js";
+import {
+  ICON_WARNING, renderProductFields, loadUnits, fillUnits, fillCategories,
+  readProductFields, validateProduct, parseQuantity, normalizeName,
+  clearErrorsOnInput, setupStepper,
+} from "./product-form.js";
+
+const PREFIX = "new";
+const $ = (id) => document.getElementById(id);
+
+export async function initNewProductPage(session) {
+  const form = $("product-form");
+  renderProductFields($("product-fields"), PREFIX, { withQuantity: true });
+  clearErrorsOnInput(form, PREFIX);
+  setupStepper(form, PREFIX);
+
+  const presetName = new URLSearchParams(location.search).get("name");
+  if (presetName) $(`${PREFIX}-name`).value = presetName.slice(0, 120);
+
+  // Existing products: for category suggestions and the duplicate-name warning
+  let existing = [];
+  const [unitsResult, productsResult] = await Promise.allSettled([
+    loadUnits(),
+    supabase.from("products").select("id, name, unit, category"),
+  ]);
+  if (unitsResult.status === "fulfilled") {
+    fillUnits($(`${PREFIX}-unit`), unitsResult.value);
+  } else {
+    $("form-error").textContent = "אין חיבור לאינטרנט. נסו לרענן את הדף.";
+  }
+  if (productsResult.status === "fulfilled" && !productsResult.value.error) {
+    existing = productsResult.value.data;
+    fillCategories($(`${PREFIX}-category`), existing);
+  }
+
+  let allowDuplicate = false;
+  let saving = false;
+
+  // Changing the name hides an old warning
+  $(`${PREFIX}-name`).addEventListener("input", () => {
+    allowDuplicate = false;
+    $("duplicate-warning").hidden = true;
+  });
+
+  $("duplicate-continue").addEventListener("click", () => {
+    allowDuplicate = true;
+    $("duplicate-warning").hidden = true;
+    form.requestSubmit();
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (saving) return;
+    $("form-error").textContent = "";
+
+    const fields = readProductFields(form, PREFIX);
+    const quantityRaw = $(`${PREFIX}-quantity`).value;
+    if (!validateProduct(form, PREFIX, fields, { quantityRaw })) return;
+    const quantity = parseQuantity(quantityRaw);
+
+    const duplicate = existing.find((p) => normalizeName(p.name) === normalizeName(fields.name));
+    if (duplicate && !allowDuplicate) {
+      showDuplicate(duplicate);
+      return;
+    }
+
+    saving = true;
+    setSaving(true);
+    const result = await saveProduct(session, fields, quantity);
+    saving = false;
+    setSaving(false);
+
+    if (result.ok) {
+      location.href = `products.html?q=${encodeURIComponent(fields.name)}`;
+    } else if (result.productCreated) {
+      // The product exists; do not let a second click create it again
+      form.querySelectorAll("input, select, textarea, button").forEach((el) => { el.disabled = true; });
+      $("form-error").innerHTML = "";
+      $("form-error").append(
+        "המוצר נוצר, אבל הכמות לא נשמרה. ",
+        Object.assign(document.createElement("a"), {
+          href: `products.html?q=${encodeURIComponent(fields.name)}`,
+          textContent: "לעדכון הכמות ברשימה",
+        }),
+      );
+    } else {
+      $("form-error").textContent = "המוצר לא נשמר. בדקו את החיבור ונסו שוב.";
+    }
+  });
+}
+
+function setSaving(on) {
+  const button = $("save");
+  button.disabled = on;
+  button.textContent = on ? "שומר..." : "שמור והוסף לרשימה";
+}
+
+function showDuplicate(product) {
+  const box = $("duplicate-warning");
+  const textEl = $("duplicate-text");
+  textEl.innerHTML = ICON_WARNING;
+  const strong = document.createElement("strong");
+  strong.textContent = product.name;
+  textEl.append(" כבר יש מוצר בשם ", strong, ` (${product.unit}). לעבור אליו או להקים בכל זאת?`);
+  $("duplicate-go").href = `products.html?q=${encodeURIComponent(product.name)}`;
+  box.hidden = false;
+  box.scrollIntoView({ block: "nearest" });
+}
+
+async function saveProduct({ profile, business }, fields, quantity) {
+  const { data: product, error } = await supabase.from("products")
+    .insert({ ...fields, business_id: business.id, created_by: profile.id, is_blocked: false })
+    .select("id")
+    .single();
+  if (error) return { ok: false };
+
+  // First count of the new product in the current count
+  const { error: itemError } = await supabase.from("count_items").insert({
+    count_id: business.current_count_id, product_id: product.id, business_id: business.id,
+    quantity, version: 1, last_counted_by: profile.id,
+  });
+  if (itemError) return { ok: false, productCreated: true };
+
+  const { error: historyError } = await supabase.from("count_entries").insert({
+    business_id: business.id, count_id: business.current_count_id, product_id: product.id,
+    user_id: profile.id, quantity_added: quantity, quantity_before: 0, quantity_after: quantity,
+  });
+  if (historyError) console.error("History entry was not saved", historyError);
+
+  return { ok: true };
+}

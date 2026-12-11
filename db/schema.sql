@@ -69,7 +69,7 @@ create table public.count_items (
   count_id uuid not null references public.counts (id),
   product_id uuid not null references public.products (id),
   business_id uuid not null references public.businesses (id),
-  quantity numeric not null check (quantity >= 0),
+  quantity numeric not null, -- may be 0 or negative (shortage), see ADR-9
   version integer not null default 1,
   last_counted_by uuid references public.profiles (id),
   updated_at timestamptz not null default now(),
@@ -83,7 +83,7 @@ create table public.count_entries (
   count_id uuid not null references public.counts (id),
   product_id uuid not null references public.products (id),
   user_id uuid not null references public.profiles (id),
-  quantity_added numeric not null check (quantity_added >= 0),
+  quantity_added numeric not null, -- negative entries reduce the quantity
   quantity_before numeric not null,
   quantity_after numeric not null,
   created_at timestamptz not null default now()
