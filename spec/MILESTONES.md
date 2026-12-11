@@ -4,7 +4,7 @@
 מקורות: `product-10-definitions.md`, `MVP.md`, `PRD.md`, `ARCHITECTURE.md`, `DESIGN.md`. מספרי הפיצ'רים בסוגריים לפי `MVP.md`.
 Milestones 1 עד 5 הם ה-MVP (כל ה-Must). Milestones 6 ו-7 הם ה-Should. Could ו-Won't לא נכנסים.
 
-## Milestone 1: Walking Skeleton
+## Milestone 1: Walking Skeleton ✅
 - **המטרה:** התשתית רצה מקצה לקצה, בלי אף פיצ'ר.
 - **מה מממשים:**
   - ריפו ב-GitHub לפי מבנה התיקיות שב-ARCHITECTURE, עם `package.json` (`"type": "module"`).
