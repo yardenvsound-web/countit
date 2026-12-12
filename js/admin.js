@@ -549,8 +549,17 @@ function initStockChart({ business }) {
   load();
 }
 
+// "Upload logo" button in business settings: a label for the top bar's file input
+function initLogoRow(session) {
+  const button = $("logo-row-button");
+  const setText = (hasLogo) => (button.textContent = hasLogo ? "החלפת לוגו" : "העלאת לוגו");
+  setText(Boolean(session.business.logo_path));
+  document.addEventListener("countit:logo-saved", () => setText(true));
+}
+
 export function initAdminPage(session) {
   initWelcomeCard(session);
+  initLogoRow(session);
   initNewCount(session);
   initEmployees(session);
   initPricesSwitch(session);

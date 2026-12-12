@@ -46,27 +46,38 @@ async function resizeToJpeg(file) {
   }
 }
 
+// Keeps the file input (owner) inside the box when the image replaces the placeholder
 function showImage(box, src, alt) {
   const img = document.createElement("img");
   img.className = "topbar-logo__img";
   img.src = src;
   img.alt = alt;
-  box.replaceChildren(img);
+  const input = box.querySelector("input");
+  box.replaceChildren(...(input ? [img, input] : [img]));
   box.classList.add("has-logo");
 }
 
 // Replaces the placeholder square with the business logo (and, for the owner, an upload button)
 export async function setupLogo(placeholder, { profile, business }) {
   const isOwner = profile.role === "owner";
-  const box = document.createElement(isOwner ? "button" : "div");
+  // Owner: a <label> wrapping a visually hidden file input. Tapping a label opens the
+  // picker natively on iPhone and Android, unlike a script click on a hidden input.
+  const box = document.createElement(isOwner ? "label" : "div");
   box.className = "logo-placeholder logo-placeholder--small topbar-logo";
   box.textContent = "לוגו";
+  let input = null;
   if (isOwner) {
-    box.type = "button";
+    box.classList.add("topbar-logo--owner");
     box.innerHTML = ICON_CAMERA;
     box.append(document.createTextNode("לוגו"));
-    box.setAttribute("aria-label", business.logo_path ? "החלפת הלוגו של העסק" : "הוספת לוגו לעסק");
-    box.title = box.getAttribute("aria-label");
+    box.title = business.logo_path ? "החלפת הלוגו של העסק" : "הוספת לוגו לעסק";
+    input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.id = "logo-input"; // other labels (admin settings) point here too
+    input.className = "visually-hidden";
+    input.setAttribute("aria-label", box.title);
+    box.append(input);
   } else {
     box.setAttribute("aria-hidden", "true");
   }
@@ -78,13 +89,6 @@ export async function setupLogo(placeholder, { profile, business }) {
   }
   if (!isOwner) return;
 
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = "image/*";
-  input.hidden = true;
-  box.after(input);
-  box.addEventListener("click", () => input.click());
-
   input.addEventListener("change", async () => {
     const file = input.files[0];
     input.value = "";
@@ -92,7 +96,7 @@ export async function setupLogo(placeholder, { profile, business }) {
     if (!file.type.startsWith("image/")) return toast("אפשר להעלות רק קובץ תמונה.");
     if (file.size > MAX_FILE_BYTES) return toast("התמונה גדולה מדי. בחרו תמונה עד 15MB.");
 
-    box.disabled = true;
+    input.disabled = true;
     box.classList.add("is-uploading");
     try {
       let blob;
@@ -116,13 +120,14 @@ export async function setupLogo(placeholder, { profile, business }) {
 
       const src = await signedLogoUrl(path);
       if (src) showImage(box, src, "");
-      box.setAttribute("aria-label", "החלפת הלוגו של העסק");
       box.title = "החלפת הלוגו של העסק";
+      input.setAttribute("aria-label", box.title);
+      document.dispatchEvent(new Event("countit:logo-saved"));
       toast("הלוגו נשמר");
     } catch {
       toast(navigator.onLine ? "הלוגו לא נשמר. נסו שוב." : "אין חיבור לאינטרנט. הלוגו לא נשמר.");
     } finally {
-      box.disabled = false;
+      input.disabled = false;
       box.classList.remove("is-uploading");
     }
   });

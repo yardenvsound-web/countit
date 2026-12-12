@@ -10,6 +10,8 @@ const ICON_ALERT =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>';
 const ICON_MENU =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
+const ICON_ADMIN =
+  '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg>';
 const ICON_LOGOUT =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/></svg>';
 
@@ -231,5 +233,22 @@ export function renderTopbar({ profile, business }, { variant = "products" } = {
 
   document.body.prepend(header);
   setupLogo(header.querySelector(".logo-placeholder"), { profile, business });
+  if (profile.role === "owner") addAdminNavItem(currentPage);
   return header;
+}
+
+// Owner only: "ניהול העסק" in the bottom bar, so it is one tap away on a phone
+function addAdminNavItem(currentPage) {
+  const nav = document.querySelector(".bottom-nav");
+  if (!nav || nav.querySelector('[href="admin.html"]')) return;
+  const link = document.createElement("a");
+  link.className = "bottom-nav__item";
+  link.href = "admin.html";
+  link.innerHTML = ICON_ADMIN;
+  link.append(document.createTextNode("ניהול העסק"));
+  if (currentPage === "admin.html") {
+    link.classList.add("is-active");
+    link.setAttribute("aria-current", "page");
+  }
+  nav.append(link);
 }

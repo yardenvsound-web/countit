@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400&family=Heebo:wght@500;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body class="is-loading">
+<body class="is-loading has-bottom-nav">
   <main class="page page--wide">
     <!-- Welcome card after self sign-up (shown only with ?welcome=1) -->
     <section class="info-card welcome-card" id="welcome-card" aria-labelledby="welcome-title" hidden>
@@ -88,6 +88,12 @@
         </div>
         <p class="caption" id="prices-switch-hint">כשהמתג כבוי, עובדים לא רואים מחירי קנייה ומכירה.</p>
         <p class="form-error" id="prices-switch-error" role="alert"></p>
+        <!-- Opens the same file input as the logo square in the top bar (js/logo.js) -->
+        <div class="logo-row">
+          <span>לוגו העסק</span>
+          <label class="btn btn-secondary" for="logo-input" id="logo-row-button">העלאת לוגו</label>
+        </div>
+        <p class="caption">הלוגו מופיע בסרגל העליון אצל כל העובדים. אפשר לבחור תמונה מהגלריה או לצלם.</p>
       </section>
     </div>
 
@@ -117,6 +123,17 @@
     <!-- Blocking, summary, business name and import are built in Milestones 8-9. -->
     <p class="text-small">חסימת מוצרים, סיכום ספירה, שם העסק וייבוא ייבנו בשלבים הבאים.</p>
   </main>
+
+  <nav class="bottom-nav" aria-label="ניווט תחתון">
+    <a class="bottom-nav__item" href="products.html">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/></svg>
+      רשימת מוצרים
+    </a>
+    <a class="bottom-nav__item" href="new-product.html">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      הוספת מוצר
+    </a>
+  </nav>
 
   <dialog class="dialog" id="employee-dialog" aria-labelledby="employee-dialog-title">
     <form class="form" id="employee-form" novalidate>
