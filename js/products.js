@@ -4,6 +4,7 @@ import { supabase } from "./supabase.js";
 import {
   ICON_WARNING, renderProductFields, loadUnits, fillUnits, fillCategories, readProductFields,
   fillProductFields, validateProduct, setFieldError, clearErrorsOnInput, parseQuantity, normalizeName, formatQuantity,
+  readPrices, fillPrices, formatPrice,
 } from "./product-form.js";
 
 const ICON_LOCK =
@@ -17,6 +18,7 @@ const state = {
   products: new Map(), // id -> product
   items: new Map(), // product id -> count_items row of the current count
   names: new Map(), // profile id -> display name
+  prices: new Map(), // product id -> product_prices row (only rows RLS lets this user read)
   cards: new Map(), // product id -> <li>
   openEditor: null, // product id whose quantity editor is open
 };
@@ -31,6 +33,9 @@ export async function initProductsPage(session) {
   if (query) $("search").value = query;
 
   setupEditDialog();
+  if (new URLSearchParams(location.search).get("prices") === "failed") {
+    showPageError("המוצר נשמר, אבל המחירים לא. אפשר להוסיף אותם בעריכת המוצר.");
+  }
   await loadData();
 }
 
@@ -43,16 +48,18 @@ async function loadData() {
     return;
   }
 
-  const [products, items, profiles] = await Promise.all([
+  const [products, items, profiles, prices] = await Promise.all([
     supabase.from("products")
       .select("id, name, unit, category, subcategory, size_description, notes, barcode, is_blocked"),
     supabase.from("count_items")
       .select("product_id, quantity, version, last_counted_by, updated_at")
       .eq("count_id", business.current_count_id),
     supabase.from("profiles").select("id, display_name"),
+    // Employees get rows only when the owner turned on "employees see prices" (RLS decides)
+    supabase.from("product_prices").select("product_id, purchase_price, sale_price"),
   ]);
 
-  if (products.error || items.error || profiles.error) {
+  if (products.error || items.error || profiles.error || prices.error) {
     showPageError("אין חיבור לאינטרנט. נסו לרענן את הדף.");
     $("list-status").textContent = "";
     return;
@@ -61,6 +68,7 @@ async function loadData() {
   state.products = new Map(products.data.map((p) => [p.id, p]));
   state.items = new Map(items.data.map((i) => [i.product_id, i]));
   state.names = new Map(profiles.data.map((p) => [p.id, p.display_name]));
+  state.prices = new Map(prices.data.map((p) => [p.product_id, p]));
   renderList();
 }
 
@@ -142,6 +150,12 @@ function buildCard(product) {
 
   const extra = [product.subcategory, product.size_description].filter(Boolean).join(" · ");
   if (extra) info.append(text("p", "text-small product-card__extra", extra));
+
+  const priceRow = state.prices.get(product.id);
+  const priceParts = [];
+  if (priceRow?.purchase_price != null) priceParts.push(`קנייה: ${formatPrice(priceRow.purchase_price)} ₪`);
+  if (priceRow?.sale_price != null) priceParts.push(`מכירה: ${formatPrice(priceRow.sale_price)} ₪`);
+  if (priceParts.length) info.append(text("p", "product-card__prices", priceParts.join(" · ")));
 
   const qtyLine = text("p", "text-small", product.is_blocked ? "כמות: " : "כמות נוכחית: ");
   const qtyNumber = text("span", "number product-card__qty", formatQuantity(quantity));
@@ -566,7 +580,8 @@ let returnFocusTo = null;
 function setupEditDialog() {
   const dialog = $("edit-dialog");
   const form = $("edit-form");
-  renderProductFields($("edit-fields"), EDIT_PREFIX);
+  const isOwner = state.session.profile.role === "owner";
+  renderProductFields($("edit-fields"), EDIT_PREFIX, { withPrices: isOwner });
   clearErrorsOnInput(form, EDIT_PREFIX);
 
   $("edit-cancel").addEventListener("click", () => dialog.close());
@@ -608,6 +623,22 @@ function setupEditDialog() {
 
     const id = editingId;
     state.products.set(id, data[0]);
+
+    // Owner only: prices are a second step in their own table
+    const prices = readPrices(form, EDIT_PREFIX);
+    const hadPrices = state.prices.has(id);
+    if (prices && (hadPrices || prices.purchase_price !== null || prices.sale_price !== null)) {
+      const { data: priceRows, error: priceError } = await supabase.from("product_prices")
+        .upsert({ product_id: id, business_id: state.session.business.id, ...prices })
+        .select("product_id, purchase_price, sale_price");
+      if (priceError || !priceRows?.length) {
+        rerenderCard(id);
+        errorBox.textContent = "פרטי המוצר נשמרו, המחירים לא. נסו לשמור שוב.";
+        return;
+      }
+      state.prices.set(id, priceRows[0]);
+    }
+
     rerenderCard(id);
     returnFocusTo = state.cards.get(id)?.querySelector(".product-card__name");
     dialog.close();
@@ -631,9 +662,10 @@ async function openEditDialog(productId, opener) {
   editingId = productId;
   returnFocusTo = opener;
   fillProductFields(form, EDIT_PREFIX, product);
+  fillPrices(form, EDIT_PREFIX, state.prices.get(productId));
   fillUnits(form.querySelector(`#${EDIT_PREFIX}-unit`), units, product.unit);
   fillCategories(form.querySelector(`#${EDIT_PREFIX}-category`), [...state.products.values()]);
-  for (const name of ["name", "unit"]) setFieldError(form, EDIT_PREFIX, name, "");
+  for (const name of ["name", "unit", "purchase_price", "sale_price"]) setFieldError(form, EDIT_PREFIX, name, "");
   $("edit-error").textContent = "";
   $("edit-dialog").showModal();
   form.querySelector(`#${EDIT_PREFIX}-name`).focus();

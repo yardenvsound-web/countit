@@ -4,7 +4,7 @@ import { supabase } from "./supabase.js";
 import {
   ICON_WARNING, renderProductFields, loadUnits, fillUnits, fillCategories,
   readProductFields, validateProduct, parseQuantity, normalizeName,
-  clearErrorsOnInput, setupStepper,
+  clearErrorsOnInput, setupStepper, readPrices,
 } from "./product-form.js";
 
 const PREFIX = "new";
@@ -12,7 +12,8 @@ const $ = (id) => document.getElementById(id);
 
 export async function initNewProductPage(session) {
   const form = $("product-form");
-  renderProductFields($("product-fields"), PREFIX, { withQuantity: true });
+  const isOwner = session.profile.role === "owner";
+  renderProductFields($("product-fields"), PREFIX, { withQuantity: true, withPrices: isOwner });
   clearErrorsOnInput(form, PREFIX);
   setupStepper(form, PREFIX);
 
@@ -68,11 +69,13 @@ export async function initNewProductPage(session) {
 
     saving = true;
     setSaving(true);
-    const result = await saveProduct(session, fields, quantity);
+    const result = await saveProduct(session, fields, quantity, readPrices(form, PREFIX));
     saving = false;
     setSaving(false);
 
-    if (result.ok) {
+    if (result.ok && result.pricesFailed) {
+      location.href = `products.html?q=${encodeURIComponent(fields.name)}&prices=failed`;
+    } else if (result.ok) {
       location.href = `products.html?q=${encodeURIComponent(fields.name)}`;
     } else if (result.productCreated) {
       // The product exists; do not let a second click create it again
@@ -109,12 +112,20 @@ function showDuplicate(product) {
   box.scrollIntoView({ block: "nearest" });
 }
 
-async function saveProduct({ profile, business }, fields, quantity) {
+async function saveProduct({ profile, business }, fields, quantity, prices) {
   const { data: product, error } = await supabase.from("products")
     .insert({ ...fields, business_id: business.id, created_by: profile.id, is_blocked: false })
     .select("id")
     .single();
   if (error) return { ok: false };
+
+  // Owner only: prices go to their own table (second step; the product already exists)
+  let pricesFailed = false;
+  if (prices && (prices.purchase_price !== null || prices.sale_price !== null)) {
+    const { error: priceError } = await supabase.from("product_prices")
+      .insert({ product_id: product.id, business_id: business.id, ...prices });
+    pricesFailed = Boolean(priceError);
+  }
 
   // First count of the new product in the current count
   const insertItem = () => supabase.from("count_items").insert({
@@ -140,5 +151,5 @@ async function saveProduct({ profile, business }, fields, quantity) {
   });
   if (historyError) console.error("History entry was not saved", historyError);
 
-  return { ok: true };
+  return { ok: true, pricesFailed };
 }

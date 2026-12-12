@@ -1003,3 +1003,269 @@ button.topbar-logo:focus-visible {
 .qty-editor input[readonly] {
   background: var(--background);
 }
+
+/* ---------- Employees and business settings (admin) ---------- */
+.admin-grid {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+@media (min-width: 800px) {
+  .admin-grid {
+    grid-template-columns: 3fr 2fr;
+    align-items: start;
+  }
+}
+
+.admin-section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.admin-section > * {
+  margin: 0;
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.section-title .icon {
+  color: var(--teal);
+}
+
+/* Destructive button: Error Red border and text (DESIGN) */
+.btn-danger {
+  background: var(--white);
+  color: var(--error);
+  border: 1px solid var(--error);
+}
+
+.btn-small {
+  display: inline-block;
+  width: auto;
+  min-height: 40px;
+  padding: 6px var(--space-2);
+  font-size: 14px;
+}
+
+.employees-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.employees-table th {
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--gray);
+  text-align: start;
+  padding: 0 4px var(--space-1);
+  border-bottom: 1px solid var(--border);
+}
+
+.employees-table td {
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.employees-table tr:last-child td {
+  border-bottom: none;
+}
+
+.employees-table .employee-name {
+  font-weight: 700;
+}
+
+.employees-table .employee-username {
+  display: block;
+  font-size: 14px;
+  color: var(--gray);
+}
+
+.employees-table .number {
+  font-size: 20px;
+}
+
+.employees-table td:last-child {
+  text-align: end;
+}
+
+/* Switch: gray when off, Success when on, always with a word next to it (DESIGN) */
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-weight: 700;
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 44px;
+  padding: 0 4px;
+  background: none;
+  border: none;
+  color: var(--navy);
+  font-family: var(--font-body);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.switch:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+  border-radius: var(--radius-button);
+}
+
+.switch__track {
+  position: relative;
+  width: 48px;
+  height: 28px;
+  border-radius: 14px;
+  background: var(--gray);
+  transition: background 0.15s;
+}
+
+.switch__thumb {
+  position: absolute;
+  top: 3px;
+  right: 3px; /* RTL: off = thumb on the right */
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--white);
+  transition: right 0.15s;
+}
+
+.switch[aria-checked="true"] .switch__track {
+  background: var(--success);
+}
+
+.switch[aria-checked="true"] .switch__thumb {
+  right: 23px;
+}
+
+.switch__word {
+  min-width: 3em;
+}
+
+/* Prices line on a product card */
+.product-card__prices {
+  font-size: 14px;
+  color: var(--gray);
+}
+
+/* Business code + employee login link in the employees card */
+.login-info {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  background: var(--mist);
+  border-radius: var(--radius);
+}
+
+.login-info > * {
+  margin: 0;
+}
+
+.login-info .field input[readonly] {
+  background: var(--white);
+}
+
+@media (min-width: 600px) {
+  .login-info .btn {
+    max-width: 240px;
+  }
+}
+
+/* "Password" + "Delete" next to each employee */
+.row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+/* ---------- Stock chart (admin): horizontal bars, one hue, value labeled on every row ---------- */
+.stock-chart {
+  margin-bottom: var(--space-3);
+}
+
+.stock-chart__groups {
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (min-width: 800px) {
+  .stock-chart__groups {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.stock-chart__title {
+  margin: 0 0 var(--space-1);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.bar-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* name | bar | value; the bar starts at the right edge (RTL baseline) */
+.bar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 9em) 1fr auto;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.bar-row__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.bar-row__track {
+  height: 12px;
+}
+
+.bar-row__bar {
+  display: block;
+  height: 100%;
+  background: var(--teal);
+  /* Round only the data end (the left end in RTL); the baseline end stays square */
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
+}
+
+/* Shortage: Error Red bar, always with the word "חוסר" next to the value */
+.bar-row__bar--shortage {
+  background: var(--error);
+}
+
+.bar-row__value {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.bar-row__value .number {
+  font-size: 16px;
+}

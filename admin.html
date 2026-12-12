@@ -38,9 +38,147 @@
       <p class="success-note" id="new-count-note" role="status" hidden></p>
     </section>
 
-    <!-- Employees, prices, blocking, summary, name and import are built in Milestones 6-9. -->
-    <p class="text-small">שאר כלי הניהול ייבנו בשלבים הבאים.</p>
+    <div class="admin-grid">
+      <!-- Employees: add, delete, and how many count updates each made in the current count -->
+      <section class="card admin-section" aria-labelledby="employees-title">
+        <h2 id="employees-title" class="section-title">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+          ניהול עובדים
+        </h2>
+        <!-- Business code and login link: employees need both to sign in -->
+        <div class="login-info">
+          <p>קוד העסק: <bdi dir="ltr" class="number" id="business-slug"></bdi></p>
+          <div class="field">
+            <label for="employees-link">קישור הכניסה לעובדים</label>
+            <input id="employees-link" type="text" readonly dir="ltr">
+          </div>
+          <button type="button" class="btn btn-secondary" id="copy-employees-link">העתקת הקישור</button>
+          <p class="success-note" id="copy-employees-note" role="status" hidden></p>
+        </div>
+        <button type="button" class="btn btn-primary" id="add-employee">+ הוספת עובד חדש</button>
+        <p class="success-note" id="employees-note" role="status" hidden></p>
+        <p class="form-error" id="employees-error" role="alert"></p>
+        <table class="employees-table" id="employees-table" hidden>
+          <thead>
+            <tr>
+              <th scope="col">שם עובד</th>
+              <th scope="col">עדכוני ספירה</th>
+              <th scope="col"><span class="visually-hidden">פעולה</span></th>
+            </tr>
+          </thead>
+          <tbody id="employees-body"></tbody>
+        </table>
+        <p class="text-small" id="employees-empty" hidden>
+          עוד אין עובדים. הוסף עובד ושלח לו את קישור הכניסה, יחד עם שם המשתמש והסיסמה.
+        </p>
+        <p class="caption">עדכוני ספירה = כמה פעמים העובד עדכן כמות בספירה הנוכחית.</p>
+      </section>
+
+      <!-- Business settings. Business name joins in Milestone 8; the logo is set from the top bar. -->
+      <section class="card admin-section" aria-labelledby="settings-title">
+        <h2 id="settings-title" class="section-title">הגדרות העסק</h2>
+        <div class="switch-row">
+          <span id="prices-switch-label">עובדים רואים מחירים</span>
+          <button type="button" class="switch" id="prices-switch" role="switch" aria-checked="false"
+            aria-labelledby="prices-switch-label" aria-describedby="prices-switch-hint">
+            <span class="switch__track" aria-hidden="true"><span class="switch__thumb"></span></span>
+            <span class="switch__word" id="prices-switch-word">כבוי</span>
+          </button>
+        </div>
+        <p class="caption" id="prices-switch-hint">כשהמתג כבוי, עובדים לא רואים מחירי קנייה ומכירה.</p>
+        <p class="form-error" id="prices-switch-error" role="alert"></p>
+      </section>
+    </div>
+
+    <!-- Stock chart: products with the most and the least quantity in the current count -->
+    <section class="card admin-section stock-chart" aria-labelledby="stock-title">
+      <h2 id="stock-title" class="section-title">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        המוצרים במלאי
+      </h2>
+      <p class="caption">לפי הספירה הנוכחית. הכמות מוצגת עם יחידת המידה של כל מוצר.</p>
+      <p class="form-error" id="stock-error" role="alert"></p>
+      <p class="text-small" id="stock-empty" hidden>עוד לא נספרו מוצרים בספירה הנוכחית.</p>
+      <div class="stock-chart__groups" id="stock-groups" hidden>
+        <div class="stock-chart__group">
+          <h3 class="stock-chart__title">הכי הרבה</h3>
+          <ol class="bar-list" id="stock-most"></ol>
+        </div>
+        <div class="stock-chart__group" id="stock-least-group">
+          <h3 class="stock-chart__title">הכי מעט</h3>
+          <ol class="bar-list" id="stock-least"></ol>
+        </div>
+      </div>
+      <p class="caption" id="stock-uncounted" hidden></p>
+    </section>
+
+    <!-- Blocking, summary, business name and import are built in Milestones 8-9. -->
+    <p class="text-small">חסימת מוצרים, סיכום ספירה, שם העסק וייבוא ייבנו בשלבים הבאים.</p>
   </main>
+
+  <dialog class="dialog" id="employee-dialog" aria-labelledby="employee-dialog-title">
+    <form class="form" id="employee-form" novalidate>
+      <h2 id="employee-dialog-title">הוספת עובד חדש</h2>
+      <div class="field">
+        <label for="emp-display_name">שם תצוגה <span class="required" aria-hidden="true">*</span></label>
+        <input id="emp-display_name" type="text" maxlength="60" required autocomplete="off"
+          aria-describedby="emp-display_name-hint emp-display_name-error">
+        <p class="caption field-hint" id="emp-display_name-hint">השם שיופיע בהתראות ובהיסטוריה.</p>
+        <p class="field-error" id="emp-display_name-error" role="alert"></p>
+      </div>
+      <div class="field">
+        <label for="emp-username">שם משתמש <span class="required" aria-hidden="true">*</span></label>
+        <input id="emp-username" type="text" maxlength="30" dir="ltr" required autocomplete="off"
+          autocapitalize="off" spellcheck="false" aria-describedby="emp-username-hint emp-username-error">
+        <p class="caption field-hint" id="emp-username-hint">אותיות באנגלית, ספרות, נקודה או מקף.</p>
+        <p class="field-error" id="emp-username-error" role="alert"></p>
+      </div>
+      <div class="field">
+        <label for="emp-password">סיסמה <span class="required" aria-hidden="true">*</span></label>
+        <input id="emp-password" type="text" maxlength="72" dir="ltr" required autocomplete="off"
+          autocapitalize="off" spellcheck="false" aria-describedby="emp-password-hint emp-password-error">
+        <p class="caption field-hint" id="emp-password-hint">לפחות 8 תווים. מסור אותה לעובד.</p>
+        <p class="field-error" id="emp-password-error" role="alert"></p>
+      </div>
+      <p class="form-error" id="employee-form-error" role="alert"></p>
+      <div class="button-row">
+        <button type="submit" class="btn btn-primary" id="employee-save">הוסף עובד</button>
+        <button type="button" class="btn btn-secondary" id="employee-cancel">ביטול</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dialog" id="password-dialog" aria-labelledby="password-title">
+    <form class="form" id="password-form" novalidate>
+      <h2 id="password-title"></h2>
+      <div class="field">
+        <label for="pw-password">סיסמה חדשה <span class="required" aria-hidden="true">*</span></label>
+        <input id="pw-password" type="text" maxlength="72" dir="ltr" required autocomplete="off"
+          autocapitalize="off" spellcheck="false" aria-describedby="pw-password-hint pw-password-error">
+        <p class="caption field-hint" id="pw-password-hint">לפחות 8 תווים. מסור אותה לעובד. הסיסמה הקודמת לא תעבוד יותר.</p>
+        <p class="field-error" id="pw-password-error" role="alert"></p>
+      </div>
+      <p class="form-error" id="password-form-error" role="alert"></p>
+      <div class="button-row">
+        <button type="submit" class="btn btn-primary" id="password-save">שמור סיסמה</button>
+        <button type="button" class="btn btn-secondary" id="password-cancel">ביטול</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dialog" id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-text">
+    <div class="form">
+      <h2 id="delete-title"></h2>
+      <p id="delete-text">העובד לא יוכל להיכנס יותר. השם שלו נשאר בהיסטוריה של הספירות.</p>
+      <p class="form-error" id="delete-error" role="alert"></p>
+      <div class="button-row">
+        <button type="button" class="btn btn-danger" id="delete-confirm">מחק</button>
+        <button type="button" class="btn btn-secondary" id="delete-cancel">ביטול</button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog class="dialog" id="new-count-dialog" aria-labelledby="new-count-title" aria-describedby="new-count-text">
     <div class="form">

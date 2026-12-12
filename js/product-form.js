@@ -4,6 +4,15 @@
 export const ICON_WARNING =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>';
 
+// Owner-only price fields: [id suffix / column, label].
+// Text with a decimal keypad (not type="number"): "12,90" is accepted and letters show an error
+// instead of being silently dropped.
+const PRICE_FIELDS = [
+  ["purchase_price", "מחיר קנייה ₪ (רשות)"],
+  ["sale_price", "מחיר מכירה ליחידה ₪ (רשות)"],
+];
+const MAX_PRICE = 1000000;
+
 // Optional text fields: [id suffix, label, maxlength]
 const OPTIONAL_FIELDS = [
   ["category", "קטגוריה (רשות)", 120],
@@ -14,7 +23,8 @@ const OPTIONAL_FIELDS = [
 
 // Builds the product fields inside `container`. Ids are prefixed so two forms can share a page.
 // withQuantity: the new-product form also asks for the starting quantity.
-export function renderProductFields(container, prefix, { withQuantity = false } = {}) {
+// withPrices: owner only. Prices live in product_prices, which RLS hides from employees.
+export function renderProductFields(container, prefix, { withQuantity = false, withPrices = false } = {}) {
   const id = (name) => `${prefix}-${name}`;
   const errorId = (name) => `${prefix}-${name}-error`;
 
@@ -40,6 +50,16 @@ export function renderProductFields(container, prefix, { withQuantity = false } 
           ${name === "barcode" ? 'dir="ltr" inputmode="numeric"' : ""}>
       </div>`).join("");
 
+  const prices = withPrices
+    ? PRICE_FIELDS.map(([name, label]) => `
+      <div class="field">
+        <label for="${id(name)}">${label}</label>
+        <input id="${id(name)}" name="${name}" type="text" maxlength="12"
+          dir="ltr" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-describedby="${errorId(name)}">
+        <p class="field-error" id="${errorId(name)}" role="alert"></p>
+      </div>`).join("")
+    : "";
+
   container.innerHTML = `
     <div class="field">
       <label for="${id("name")}">שם המוצר <span class="required" aria-hidden="true">*</span></label>
@@ -58,7 +78,8 @@ export function renderProductFields(container, prefix, { withQuantity = false } 
     <div class="field">
       <label for="${id("notes")}">הערות (רשות)</label>
       <textarea id="${id("notes")}" name="notes" rows="3" maxlength="500"></textarea>
-    </div>`;
+    </div>
+    ${prices}`;
 
   // Unit: pick from the list only. Category: type freely, or pick an existing one.
   setupDropdown(container.querySelector(`#${id("unit")}`), { editable: false });
@@ -260,6 +281,38 @@ export function readProductFields(form, prefix) {
   };
 }
 
+// Price text -> number. Empty -> null; not a number or out of range -> NaN.
+export function parsePrice(raw) {
+  const text = String(raw ?? "").trim().replace(",", ".");
+  if (text === "") return null;
+  const value = Number(text);
+  return Number.isFinite(value) && value >= 0 && value <= MAX_PRICE
+    ? Math.round(value * 100) / 100
+    : NaN;
+}
+
+// Reads the price fields; null when the form has none (employees)
+export function readPrices(form, prefix) {
+  const input = (name) => form.querySelector(`#${prefix}-${name}`);
+  if (!input("purchase_price")) return null;
+  return {
+    purchase_price: parsePrice(input("purchase_price").value),
+    sale_price: parsePrice(input("sale_price").value),
+  };
+}
+
+export function fillPrices(form, prefix, row) {
+  for (const [name] of PRICE_FIELDS) {
+    const input = form.querySelector(`#${prefix}-${name}`);
+    if (input) input.value = row?.[name] ?? "";
+  }
+}
+
+export function formatPrice(value) {
+  return new Intl.NumberFormat("he-IL", { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+    .format(value);
+}
+
 export function fillProductFields(form, prefix, product) {
   for (const name of ["name", "category", "subcategory", "size_description", "barcode", "notes"]) {
     const input = form.querySelector(`#${prefix}-${name}`);
@@ -269,7 +322,7 @@ export function fillProductFields(form, prefix, product) {
 
 // Removes a field's error message once the user starts correcting it
 export function clearErrorsOnInput(form, prefix) {
-  for (const name of ["name", "quantity", "unit"]) {
+  for (const name of ["name", "quantity", "unit", "purchase_price", "sale_price"]) {
     const input = form.querySelector(`#${prefix}-${name}`);
     if (!input) continue;
     const clear = () => setFieldError(form, prefix, name, "");
@@ -295,8 +348,14 @@ export function validateProduct(form, prefix, fields, { quantityRaw } = {}) {
     errors.push(["quantity", "יש להזין כמות (אפשר 0 או מספר שלילי)"]);
   }
   if (!fields.unit) errors.push(["unit", "יש לבחור יחידת מידה"]);
+  const prices = readPrices(form, prefix);
+  for (const [name] of PRICE_FIELDS) {
+    if (prices && Number.isNaN(prices[name])) errors.push([name, "יש להזין מחיר תקין (0 ומעלה)"]);
+  }
 
-  for (const name of ["name", "quantity", "unit"]) setFieldError(form, prefix, name, "");
+  for (const name of ["name", "quantity", "unit", "purchase_price", "sale_price"]) {
+    setFieldError(form, prefix, name, "");
+  }
   for (const [name, text] of errors) setFieldError(form, prefix, name, text);
   if (errors.length) form.querySelector(`#${prefix}-${errors[0][0]}`)?.focus();
   return errors.length === 0;

@@ -9,9 +9,18 @@ python3 -m http.server 8000
 ```
 ואז לפתוח `http://localhost:8000/index.html?b=eliyahu` (קישור הכניסה של עסק דמה).
 
+### הפונקציה של העובדים, מקומית
+כשהאתר נפתח מ-`localhost`, הוספה ומחיקה של עובדים פונות לשרת מקומי ולא ל-Vercel (`js/config.js`). להרצה, מתיקיית הפרויקט:
+```bash
+npm install
+node --env-file=.env dev/api-server.js
+```
+ב-`.env` צריכים להיות מלאים `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (של פרויקט ה-Development) ו-`ALLOWED_ORIGIN` שכולל `http://localhost:8000`. השרת עונה ב-`http://localhost:3000/api/employees`.
+
 ## הגדרות
 - `js/config.js`: כתובת פרויקט Supabase, המפתח הציבורי (anon / publishable) וכתובת פרויקט ה-Vercel. רק ערכים ציבוריים.
-- משתני הסביבה של הפונקציה (`api/employees.js`) מוגדרים ב-Vercel בלבד. הרשימה ב-`.env.example`. מפתח ה-service_role לעולם לא נכנס לריפו.
+- משתני הסביבה של הפונקציה (`api/employees.js`) מוגדרים ב-Vercel, ולהרצה מקומית ב-`.env`. הרשימה ב-`.env.example`. מפתח ה-service_role לעולם לא נכנס לריפו.
+- עובדים מוסיפים, מוחקים ומשנים להם סיסמה מתוך "ניהול העסק" (בעל העסק בלבד). מחיקה משביתה את העובד וחוסמת את הכניסה שלו; השם נשאר בהיסטוריה.
 
 ## מסד הנתונים
 ב-SQL Editor של Supabase, לפי הסדר:

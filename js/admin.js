@@ -1,12 +1,41 @@
-// Business admin screen (owner only): welcome card after self sign-up, and "start a new count".
-// Employees, prices, blocking, summary, name and import come in Milestones 6-9.
+// Business admin screen (owner only): welcome card after self sign-up, "start a new count",
+// employees (add / delete / change password / count updates) and the "employees see prices" switch.
+// Blocking, summary, name and import come in Milestones 8-9.
 import { supabase, siteBaseUrl } from "./supabase.js";
+import { API_BASE_URL } from "./config.js";
+import { countUpdatesByUser, loadStockExtremes } from "./summary.js";
+import { formatQuantity } from "./product-form.js";
 
 const ICON_CHECK =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
 
 export function employeeLoginUrl(slug) {
   return `${siteBaseUrl()}index.html?b=${encodeURIComponent(slug)}`;
+}
+
+// "Copy link" button with a short "copied" mark
+function setupCopy(button, input, note) {
+  let noteTimer;
+  function showCopied() {
+    note.innerHTML = ICON_CHECK;
+    note.append(document.createTextNode("הועתק"));
+    note.hidden = false;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => (note.hidden = true), 3000);
+  }
+
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(input.value);
+      return showCopied();
+    } catch {
+      // Clipboard API blocked: select the text, try the older copy command,
+      // and if that fails too the selected text can be copied by hand
+      input.focus();
+      input.select();
+      if (document.execCommand?.("copy")) showCopied();
+    }
+  });
 }
 
 function initWelcomeCard({ business }) {
@@ -27,27 +56,7 @@ function initWelcomeCard({ business }) {
   linkInput.value = employeeLoginUrl(business.slug);
   card.hidden = false;
 
-  let noteTimer;
-  function showCopied() {
-    note.innerHTML = ICON_CHECK;
-    note.append(document.createTextNode("הועתק"));
-    note.hidden = false;
-    clearTimeout(noteTimer);
-    noteTimer = setTimeout(() => (note.hidden = true), 3000);
-  }
-
-  copyButton.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(linkInput.value);
-      return showCopied();
-    } catch {
-      // Clipboard API blocked: select the text, try the older copy command,
-      // and if that fails too the selected text can be copied by hand
-      linkInput.focus();
-      linkInput.select();
-      if (document.execCommand?.("copy")) showCopied();
-    }
-  });
+  setupCopy(copyButton, linkInput, note);
 
   document.getElementById("welcome-close").addEventListener("click", () => {
     card.hidden = true;
@@ -110,6 +119,7 @@ function initNewCount({ business, profile }) {
     }
 
     business.current_count_id = count.id;
+    document.dispatchEvent(new Event("countit:new-count")); // employee table restarts from 0
     const when = new Date(count.started_at).toLocaleString("he-IL", {
       day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit",
     });
@@ -120,7 +130,429 @@ function initNewCount({ business, profile }) {
   });
 }
 
+// ---------- Employees ----------
+
+const $ = (id) => document.getElementById(id);
+
+// Same rules as api/employees.js
+const USERNAME_RE = /^[a-z0-9._-]{2,30}$/;
+
+function validateEmployee({ username, display_name, password }) {
+  const errors = [];
+  if (!display_name) errors.push(["display_name", "נא למלא שם תצוגה"]);
+  if (!username) errors.push(["username", "נא למלא שם משתמש"]);
+  else if (!USERNAME_RE.test(username)) {
+    errors.push(["username", "2 עד 30 תווים: אותיות באנגלית, ספרות, נקודה, מקף או קו תחתון"]);
+  }
+  if (password.length < 8) errors.push(["password", "הסיסמה צריכה לפחות 8 תווים"]);
+  return errors;
+}
+
+// Calls the Vercel function with the signed-in user's token. Always resolves to { ok, ... }.
+async function callEmployeesApi(body) {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return { ok: false, error: "צריך להתחבר מחדש" };
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/employees`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json().catch(() => null);
+    return result && typeof result.ok === "boolean"
+      ? result
+      : { ok: false, error: "הפעולה לא הצליחה. נסו שוב" };
+  } catch {
+    return { ok: false, error: "אין חיבור לשרת. נסו שוב" };
+  }
+}
+
+function showNote(note, message) {
+  note.innerHTML = ICON_CHECK;
+  note.append(document.createTextNode(message));
+  note.hidden = false;
+  clearTimeout(note.timer);
+  note.timer = setTimeout(() => (note.hidden = true), 6000);
+}
+
+function initEmployees({ business, profile }) {
+  const tbody = $("employees-body");
+  const table = $("employees-table");
+  const empty = $("employees-empty");
+  const listError = $("employees-error");
+  const note = $("employees-note");
+
+  $("business-slug").textContent = business.slug;
+  $("employees-link").value = employeeLoginUrl(business.slug);
+  setupCopy($("copy-employees-link"), $("employees-link"), $("copy-employees-note"));
+
+  async function loadEmployees() {
+    listError.textContent = "";
+    try {
+      const [{ data: users, error }, updates] = await Promise.all([
+        supabase.from("profiles").select("id, username, display_name, role, is_active")
+          .eq("business_id", business.id).eq("is_active", true),
+        countUpdatesByUser(business.current_count_id),
+      ]);
+      if (error) throw error;
+      render(users, updates);
+    } catch {
+      listError.textContent = "רשימת העובדים לא נטענה. בדקו את החיבור ורעננו את הדף.";
+    }
+  }
+
+  function render(users, updates) {
+    // Owner first (they count too, but cannot be deleted), then employees by name
+    const owners = users.filter((u) => u.role === "owner");
+    const employees = users.filter((u) => u.role === "employee")
+      .sort((a, b) => a.display_name.localeCompare(b.display_name, "he"));
+    tbody.replaceChildren(...[...owners, ...employees].map((u) => row(u, updates.get(u.id) || 0)));
+    table.hidden = false;
+    empty.hidden = employees.length > 0;
+  }
+
+  function row(user, updates) {
+    const tr = document.createElement("tr");
+    const nameCell = document.createElement("td");
+    const name = document.createElement("span");
+    name.className = "employee-name";
+    name.textContent = user.display_name + (user.role === "owner" ? " (בעל העסק)" : "");
+    const username = document.createElement("bdi");
+    username.className = "employee-username";
+    username.dir = "ltr";
+    username.textContent = user.username;
+    nameCell.append(name, username);
+
+    const countCell = document.createElement("td");
+    countCell.className = "number";
+    countCell.textContent = String(updates);
+
+    const actionCell = document.createElement("td");
+    if (user.role === "employee" && user.id !== profile.id) {
+      const actions = document.createElement("div");
+      actions.className = "row-actions";
+      const pwButton = document.createElement("button");
+      pwButton.type = "button";
+      pwButton.className = "btn btn-secondary btn-small";
+      pwButton.textContent = "סיסמה";
+      pwButton.setAttribute("aria-label", `שינוי סיסמה ל${user.display_name}`);
+      pwButton.addEventListener("click", () => askPassword(user, pwButton));
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn btn-danger btn-small";
+      button.textContent = "מחק";
+      button.setAttribute("aria-label", `מחיקת ${user.display_name}`);
+      button.addEventListener("click", () => askDelete(user, button));
+      actions.append(pwButton, button);
+      actionCell.append(actions);
+    }
+    tr.append(nameCell, countCell, actionCell);
+    return tr;
+  }
+
+  // --- Add employee dialog ---
+  const dialog = $("employee-dialog");
+  const form = $("employee-form");
+  const saveButton = $("employee-save");
+  const cancelButton = $("employee-cancel");
+  const formError = $("employee-form-error");
+  const FIELDS = ["display_name", "username", "password"];
+  let saving = false;
+
+  function setFieldError(name, message) {
+    const input = $(`emp-${name}`);
+    $(`emp-${name}-error`).textContent = message || "";
+    input.classList.toggle("is-invalid", Boolean(message));
+    input.setAttribute("aria-invalid", message ? "true" : "false");
+  }
+
+  function setSaving(on) {
+    saving = on;
+    saveButton.disabled = on;
+    cancelButton.disabled = on;
+    saveButton.textContent = on ? "מוסיפים..." : "הוסף עובד";
+  }
+
+  $("add-employee").addEventListener("click", () => {
+    form.reset();
+    FIELDS.forEach((name) => setFieldError(name, ""));
+    formError.textContent = "";
+    dialog.showModal();
+    $("emp-display_name").focus();
+  });
+  cancelButton.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("cancel", (event) => { if (saving) event.preventDefault(); });
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog && !saving) dialog.close();
+  });
+  dialog.addEventListener("close", () => $("add-employee").focus());
+  for (const name of FIELDS) $(`emp-${name}`).addEventListener("input", () => setFieldError(name, ""));
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (saving) return;
+    const values = {
+      display_name: $("emp-display_name").value.trim(),
+      username: $("emp-username").value.trim().toLowerCase(),
+      password: $("emp-password").value,
+    };
+    FIELDS.forEach((name) => setFieldError(name, ""));
+    formError.textContent = "";
+    const errors = validateEmployee(values);
+    if (errors.length) {
+      errors.forEach(([name, message]) => setFieldError(name, message));
+      $(`emp-${errors[0][0]}`).focus();
+      return;
+    }
+
+    setSaving(true);
+    const result = await callEmployeesApi({ action: "create", ...values });
+    setSaving(false);
+    if (!result.ok) {
+      if (result.field && FIELDS.includes(result.field)) {
+        setFieldError(result.field, result.error);
+        $(`emp-${result.field}`).focus();
+      } else {
+        formError.textContent = result.error;
+      }
+      return;
+    }
+    dialog.close();
+    showNote(note, `העובד ${values.display_name} נוסף. שם משתמש: ${values.username}`);
+    await loadEmployees();
+  });
+
+  // --- Change password dialog ---
+  const pwDialog = $("password-dialog");
+  const pwForm = $("password-form");
+  const pwInput = $("pw-password");
+  const pwFieldError = $("pw-password-error");
+  const pwSave = $("password-save");
+  const pwCancel = $("password-cancel");
+  const pwFormError = $("password-form-error");
+  let pwTarget = null;
+  let pwReturnFocus = null;
+  let pwSaving = false;
+
+  function setPwError(message) {
+    pwFieldError.textContent = message || "";
+    pwInput.classList.toggle("is-invalid", Boolean(message));
+    pwInput.setAttribute("aria-invalid", message ? "true" : "false");
+  }
+
+  function setPwSaving(on) {
+    pwSaving = on;
+    pwSave.disabled = on;
+    pwCancel.disabled = on;
+    pwSave.textContent = on ? "שומרים..." : "שמור סיסמה";
+  }
+
+  function askPassword(user, button) {
+    pwTarget = user;
+    pwReturnFocus = button;
+    $("password-title").textContent = `סיסמה חדשה ל${user.display_name}`;
+    pwForm.reset();
+    setPwError("");
+    pwFormError.textContent = "";
+    pwDialog.showModal();
+    pwInput.focus();
+  }
+
+  pwCancel.addEventListener("click", () => pwDialog.close());
+  pwDialog.addEventListener("cancel", (event) => { if (pwSaving) event.preventDefault(); });
+  pwDialog.addEventListener("click", (event) => {
+    if (event.target === pwDialog && !pwSaving) pwDialog.close();
+  });
+  pwDialog.addEventListener("close", () => { if (pwReturnFocus?.isConnected) pwReturnFocus.focus(); });
+  pwInput.addEventListener("input", () => setPwError(""));
+
+  pwForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (pwSaving || !pwTarget) return;
+    const password = pwInput.value;
+    pwFormError.textContent = "";
+    if (password.length < 8) {
+      setPwError("הסיסמה צריכה לפחות 8 תווים");
+      pwInput.focus();
+      return;
+    }
+    setPwSaving(true);
+    const result = await callEmployeesApi({ action: "set_password", user_id: pwTarget.id, password });
+    setPwSaving(false);
+    if (!result.ok) {
+      if (result.field === "password") {
+        setPwError(result.error);
+        pwInput.focus();
+      } else {
+        pwFormError.textContent = result.error;
+      }
+      return;
+    }
+    const name = pwTarget.display_name;
+    pwDialog.close();
+    showNote(note, `הסיסמה של ${name} עודכנה`);
+  });
+
+  // --- Delete employee dialog ---
+  const deleteDialog = $("delete-dialog");
+  const deleteConfirm = $("delete-confirm");
+  const deleteCancel = $("delete-cancel");
+  const deleteError = $("delete-error");
+  let target = null;
+  let returnFocus = null;
+  let deleting = false;
+
+  function askDelete(user, button) {
+    target = user;
+    returnFocus = button;
+    $("delete-title").textContent = `למחוק את ${user.display_name}?`;
+    deleteError.textContent = "";
+    deleteDialog.showModal();
+    deleteCancel.focus(); // a stray Enter must not delete
+  }
+
+  function setDeleting(on) {
+    deleting = on;
+    deleteConfirm.disabled = on;
+    deleteCancel.disabled = on;
+    deleteConfirm.textContent = on ? "מוחקים..." : "מחק";
+  }
+
+  deleteCancel.addEventListener("click", () => deleteDialog.close());
+  deleteDialog.addEventListener("cancel", (event) => { if (deleting) event.preventDefault(); });
+  deleteDialog.addEventListener("click", (event) => {
+    if (event.target === deleteDialog && !deleting) deleteDialog.close();
+  });
+  deleteDialog.addEventListener("close", () => {
+    if (returnFocus?.isConnected) returnFocus.focus();
+    else $("add-employee").focus();
+  });
+
+  deleteConfirm.addEventListener("click", async () => {
+    if (deleting || !target) return;
+    setDeleting(true);
+    const result = await callEmployeesApi({ action: "delete", user_id: target.id });
+    setDeleting(false);
+    if (!result.ok) {
+      deleteError.textContent = result.error;
+      return;
+    }
+    const name = target.display_name;
+    deleteDialog.close();
+    showNote(note, `${name} נמחק`);
+    await loadEmployees();
+  });
+
+  document.addEventListener("countit:new-count", loadEmployees);
+  loadEmployees();
+}
+
+// ---------- "Employees see prices" switch ----------
+function initPricesSwitch({ business }) {
+  const button = $("prices-switch");
+  const word = $("prices-switch-word");
+  const errorBox = $("prices-switch-error");
+
+  function show(on) {
+    button.setAttribute("aria-checked", String(on));
+    word.textContent = on ? "פעיל" : "כבוי";
+  }
+  show(Boolean(business.show_prices_to_employees));
+
+  button.addEventListener("click", async () => {
+    const next = !business.show_prices_to_employees;
+    errorBox.textContent = "";
+    show(next);
+    button.disabled = true;
+    const { data, error } = await supabase.from("businesses")
+      .update({ show_prices_to_employees: next })
+      .eq("id", business.id)
+      .select("show_prices_to_employees");
+    button.disabled = false;
+    if (error || !data?.length) {
+      show(business.show_prices_to_employees);
+      errorBox.textContent = "ההגדרה לא נשמרה. בדקו את החיבור ונסו שוב.";
+    } else {
+      business.show_prices_to_employees = next;
+    }
+    button.focus();
+  });
+}
+
+// ---------- Stock chart: most / least quantity in the current count ----------
+function initStockChart({ business }) {
+  // Both lists share one scale, so a short bar always means a small quantity
+  function bars(list, rows, max) {
+    list.replaceChildren(...rows.map((row) => {
+      const li = document.createElement("li");
+      li.className = "bar-row";
+      const amount = `${formatQuantity(row.quantity)} ${row.unit}`;
+      const shortage = row.quantity < 0;
+      li.title = `${row.name}: ${amount}${shortage ? " (חוסר)" : ""}`;
+
+      const name = document.createElement("span");
+      name.className = "bar-row__name";
+      name.textContent = row.name;
+
+      const track = document.createElement("span");
+      track.className = "bar-row__track";
+      track.setAttribute("aria-hidden", "true");
+      const bar = document.createElement("span");
+      bar.className = "bar-row__bar" + (shortage ? " bar-row__bar--shortage" : "");
+      // A visible sliver for 0, so the row never looks empty by mistake
+      bar.style.width = `${Math.max((Math.abs(row.quantity) / max) * 100, row.quantity === 0 ? 0 : 2)}%`;
+      track.append(bar);
+
+      const value = document.createElement("span");
+      value.className = "bar-row__value";
+      const number = document.createElement("bdi");
+      number.className = "number";
+      number.dir = "ltr";
+      number.textContent = formatQuantity(row.quantity);
+      value.append(number, ` ${row.unit}`);
+      if (shortage) {
+        const badge = document.createElement("span");
+        badge.className = "badge badge--shortage";
+        badge.textContent = "חוסר";
+        value.append(" ", badge);
+      }
+
+      li.append(name, track, value);
+      return li;
+    }));
+  }
+
+  async function load() {
+    $("stock-error").textContent = "";
+    let data;
+    try {
+      data = await loadStockExtremes(business.current_count_id);
+    } catch {
+      $("stock-error").textContent = "הגרף לא נטען. בדקו את החיבור ורעננו את הדף.";
+      return;
+    }
+    const { most, least, uncounted } = data;
+    $("stock-empty").hidden = most.length > 0;
+    $("stock-groups").hidden = most.length === 0;
+    const max = Math.max(...[...most, ...least].map((r) => Math.abs(r.quantity)), 0) || 1;
+    bars($("stock-most"), most, max);
+    bars($("stock-least"), least, max);
+    $("stock-least-group").hidden = least.length === 0;
+    const note = $("stock-uncounted");
+    note.hidden = uncounted === 0;
+    note.textContent = uncounted === 1
+      ? "מוצר אחד עוד לא נספר בספירה הנוכחית, ולא מופיע בגרף."
+      : `${uncounted} מוצרים עוד לא נספרו בספירה הנוכחית, ולא מופיעים בגרף.`;
+  }
+
+  document.addEventListener("countit:new-count", load);
+  load();
+}
+
 export function initAdminPage(session) {
   initWelcomeCard(session);
   initNewCount(session);
+  initEmployees(session);
+  initPricesSwitch(session);
+  initStockChart(session);
 }
