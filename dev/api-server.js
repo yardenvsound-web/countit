@@ -3,6 +3,7 @@
 // The site on http://localhost:8000 calls it through API_BASE_URL in js/config.js.
 import http from "node:http";
 import handler from "../api/employees.js";
+import keepalive from "../api/keepalive.js";
 
 const PORT = 3000;
 const missing = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "ALLOWED_ORIGIN"]
@@ -13,9 +14,9 @@ if (missing.length) {
 }
 
 http.createServer((req, res) => {
-  if (new URL(req.url, "http://x").pathname !== "/api/employees") {
-    res.statusCode = 404;
-    return res.end();
-  }
-  handler(req, res);
+  const path = new URL(req.url, "http://x").pathname;
+  if (path === "/api/employees") return handler(req, res);
+  if (path === "/api/keepalive") return keepalive(req, res);
+  res.statusCode = 404;
+  res.end();
 }).listen(PORT, () => console.log(`Employees API on http://localhost:${PORT}/api/employees`));

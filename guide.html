@@ -23,7 +23,14 @@
     .guide .tip { background: #F6FAF9; border-radius: 12px; padding: 12px 14px; margin-top: 12px; font-size: 14px; }
     .guide .cta { display: block; text-align: center; margin: 12px 0 4px; }
     .guide h3 { margin: 16px 0 8px; font-size: 18px; }
-    @media print { .guide section { break-inside: avoid; } .guide .cta { display: none; } }
+    .guide a bdi { word-break: break-all; }
+    @media print {
+      @page { size: A4; margin: 12mm; }
+      body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .guide { padding: 0; }
+      .guide section { break-inside: avoid; }
+      .guide .cta { display: none; }
+    }
   </style>
 </head>
 <body>
@@ -37,7 +44,7 @@
     <section>
       <h2><span class="step-num">1</span>פותחים את העסק</h2>
       <ol>
-        <li>נכנסים לקישור: <a href="signup.html">פתיחת עסק חדש</a></li>
+        <li>נכנסים לקישור:<br><a href="https://yardenvsound-web.github.io/countit/signup.html"><bdi dir="ltr">yardenvsound-web.github.io/countit/signup.html</bdi></a></li>
         <li>ממלאים שם העסק, השם שלכם, מייל וסיסמה (8 תווים לפחות), ולוחצים "פתיחת העסק".</li>
         <li>פותחים את המייל מ-<bdi dir="ltr">Countit</bdi> ולוחצים "אישור ופתיחת העסק".</li>
         <li>נפתח מסך "ניהול העסק". שם מופיעים <strong>קוד העסק</strong> ו<strong>קישור הכניסה לעובדים</strong>.</li>
