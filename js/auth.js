@@ -1,5 +1,6 @@
 // Login, logout, internal email, and the shared top bar + menu.
 import { supabase, fetchSession, saveSlug, getSavedSlug, loginUrl } from "./supabase.js";
+import { setupLogo } from "./logo.js";
 
 const WRONG_DETAILS = "שם משתמש או סיסמה שגויים";
 const NO_NETWORK = "אין חיבור לאינטרנט. נסו שוב.";
@@ -29,60 +30,98 @@ export async function signOut() {
   location.replace(loginUrl());
 }
 
+// ---------- Shared form helpers ----------
+
+export function setFieldError(id, text) {
+  const input = document.getElementById(id);
+  const error = document.getElementById(`${id}-error`);
+  input.classList.toggle("is-invalid", Boolean(text));
+  input.setAttribute("aria-invalid", text ? "true" : "false");
+  error.textContent = text;
+}
+
+// kind: "error" (Error Red) or "warning" (Navy text, Amber icon)
+export function showFormMessage(element, text, kind = "error") {
+  element.classList.toggle("form-error--warning", kind === "warning");
+  element.innerHTML = text ? ICON_ALERT : "";
+  if (text) element.append(document.createTextNode(text));
+}
+
 // ---------- Login page ----------
+
+const NOT_CONFIRMED = "צריך קודם לאשר את המייל. בדוק את תיבת הדואר";
+const LINK_EXPIRED = "הקישור כבר לא בתוקף. נסה להיכנס, או הירשם שוב";
+const SIGNUP_FAILED = "לא הצלחנו לפתוח את העסק. נסו להיכנס שוב, או פנו אלינו.";
+
+// Reads an error that Supabase put in the URL hash after a bad confirmation link
+function linkErrorFromHash() {
+  const hash = new URLSearchParams(location.hash.slice(1));
+  if (!hash.has("error") && !hash.has("error_code")) return false;
+  history.replaceState(null, "", location.pathname + location.search);
+  return true;
+}
 
 export async function initLoginPage() {
   const form = document.getElementById("login-form");
   const slugField = document.getElementById("field-slug");
+  const usernameInput = document.getElementById("username");
   const message = document.getElementById("login-message");
   const button = form.querySelector("button[type=submit]");
+  const params = new URLSearchParams(location.search);
+  const welcome = params.has("welcome");
+  const linkError = linkErrorFromHash();
 
-  const slugFromLink = clean(new URLSearchParams(location.search).get("b") || "");
+  const slugFromLink = clean(params.get("b") || "");
   if (slugFromLink) {
     // Show which business this login page belongs to, with a way to switch
     slugField.hidden = true;
     document.getElementById("business-code-value").textContent = slugFromLink;
     document.getElementById("business-code").hidden = false;
-  } else {
+  } else if (!params.has("switch")) {
     // Prefill the last used business code, unless the user chose to switch business
-    const switching = new URLSearchParams(location.search).has("switch");
-    if (!switching) document.getElementById("slug").value = getSavedSlug();
+    document.getElementById("slug").value = getSavedSlug();
   }
 
-  // Already signed in and active: go straight to the list
+  // An email (has "@") needs no business code
+  const isEmail = (value) => value.includes("@");
+  const businessCodeLine = document.getElementById("business-code");
+  function updateSlugField() {
+    const withEmail = isEmail(usernameInput.value);
+    slugField.hidden = Boolean(slugFromLink) || withEmail;
+    // The business code from the link is not used with an email, so do not show it either
+    businessCodeLine.hidden = !slugFromLink || withEmail;
+  }
+  usernameInput.addEventListener("input", updateSlugField);
+
+  // Already signed in (also right after the confirmation link): go in
   try {
     const existing = await fetchSession();
-    if (existing?.inactive) await supabase.auth.signOut();
-    else if (existing) return location.replace("products.html");
+    if (existing?.inactive) {
+      await supabase.auth.signOut();
+      if (welcome) showFormMessage(message, SIGNUP_FAILED);
+    } else if (existing) {
+      saveSlug(existing.business.slug);
+      const target = welcome && existing.profile.role === "owner" ? "admin.html?welcome=1" : "products.html";
+      return location.replace(target);
+    }
   } catch {
     // Offline: just show the form
   }
+  if (linkError) showFormMessage(message, LINK_EXPIRED, "warning");
   document.body.classList.remove("is-loading");
-
-  function setFieldError(id, text) {
-    const input = document.getElementById(id);
-    const error = document.getElementById(`${id}-error`);
-    input.classList.toggle("is-invalid", Boolean(text));
-    input.setAttribute("aria-invalid", text ? "true" : "false");
-    error.textContent = text;
-  }
-
-  function showMessage(text) {
-    message.innerHTML = text ? ICON_ALERT : "";
-    if (text) message.append(document.createTextNode(text));
-  }
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    showMessage("");
+    showFormMessage(message, "");
 
+    const username = clean(usernameInput.value);
+    const withEmail = isEmail(username);
     const slug = slugFromLink || clean(document.getElementById("slug").value);
-    const username = clean(document.getElementById("username").value);
     const password = document.getElementById("password").value;
 
     const checks = [
-      ["slug", !slugFromLink && !slug ? "נא למלא קוד עסק" : ""],
-      ["username", !username ? "נא למלא שם משתמש" : ""],
+      ["slug", !withEmail && !slugFromLink && !slug ? "נא למלא קוד עסק" : ""],
+      ["username", !username ? "נא למלא שם משתמש או מייל" : ""],
       ["password", !password ? "נא למלא סיסמה" : ""],
     ];
     checks.forEach(([id, text]) => setFieldError(id, text));
@@ -93,24 +132,26 @@ export async function initLoginPage() {
     button.textContent = "נכנס...";
     try {
       const { error } = await supabase.auth.signInWithPassword({
-        email: buildEmail(username, slug),
+        email: withEmail ? username : buildEmail(username, slug),
         password,
       });
       if (error) {
         // Network failures surface as a fetch error with status 0 / no status
         const offline = !navigator.onLine || error.name === "AuthRetryableFetchError";
-        return showMessage(offline ? NO_NETWORK : WRONG_DETAILS);
+        if (offline) return showFormMessage(message, NO_NETWORK);
+        if (error.code === "email_not_confirmed") return showFormMessage(message, NOT_CONFIRMED, "warning");
+        return showFormMessage(message, WRONG_DETAILS);
       }
 
       const result = await fetchSession();
       if (!result || result.inactive) {
         await supabase.auth.signOut();
-        return showMessage(WRONG_DETAILS);
+        return showFormMessage(message, WRONG_DETAILS);
       }
       saveSlug(result.business.slug);
       location.replace("products.html");
     } catch {
-      showMessage(NO_NETWORK);
+      showFormMessage(message, NO_NETWORK);
     } finally {
       button.disabled = false;
       button.textContent = "כניסה";
@@ -189,5 +230,6 @@ export function renderTopbar({ profile, business }, { variant = "products" } = {
   });
 
   document.body.prepend(header);
+  setupLogo(header.querySelector(".logo-placeholder"), { profile, business });
   return header;
 }

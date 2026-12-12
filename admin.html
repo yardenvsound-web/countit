@@ -11,14 +11,33 @@
 </head>
 <body class="is-loading">
   <main class="page page--wide">
-    <!-- Admin tools are built in Milestones 4-7. -->
+    <!-- Welcome card after self sign-up (shown only with ?welcome=1) -->
+    <section class="info-card welcome-card" id="welcome-card" aria-labelledby="welcome-title" hidden>
+      <button type="button" class="icon-button welcome-card__close" id="welcome-close" aria-label="סגירה">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <h3 id="welcome-title">העסק נפתח! ברוך הבא ל-Countit</h3>
+      <p>קוד העסק: <bdi dir="ltr" class="number" id="welcome-slug"></bdi></p>
+      <div class="field">
+        <label for="welcome-link">קישור הכניסה לעובדים</label>
+        <input id="welcome-link" type="text" readonly dir="ltr">
+      </div>
+      <button type="button" class="btn btn-primary" id="copy-link">העתקת הקישור</button>
+      <p class="success-note" id="copy-note" role="status" hidden></p>
+      <p class="text-small">הצעד הבא: הוסף עובדים ומוצרים</p>
+    </section>
+
+    <!-- Admin tools are built in Milestones 5-8. -->
     <p class="text-small">כלי הניהול ייבנו בשלבים הבאים.</p>
   </main>
   <script type="module">
     import { loadSession } from "./js/supabase.js";
     import { renderTopbar } from "./js/auth.js";
+    import { initAdminPage } from "./js/admin.js";
     const session = await loadSession({ ownerOnly: true });
     renderTopbar(session, { variant: "admin" });
+    initAdminPage(session);
   </script>
 </body>
 </html>

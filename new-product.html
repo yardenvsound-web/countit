@@ -12,7 +12,7 @@
 <body class="is-loading">
   <header class="topbar">
     <div class="topbar__inner">
-      <div class="logo-placeholder logo-placeholder--small" aria-hidden="true">לוגו</div>
+      <div class="logo-placeholder logo-placeholder--small" id="topbar-logo" aria-hidden="true">לוגו</div>
       <div class="topbar__text">
         <h1 class="topbar__title topbar__title--page">הוספת מוצר חדש לעסק</h1>
       </div>
@@ -44,7 +44,9 @@
   <script type="module">
     import { loadSession } from "./js/supabase.js";
     import { initNewProductPage } from "./js/new-product.js";
+    import { setupLogo } from "./js/logo.js";
     const session = await loadSession();
+    setupLogo(document.getElementById("topbar-logo"), session);
     initNewProductPage(session);
   </script>
 </body>

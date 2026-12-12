@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>פתיחת עסק חדש | Countit</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400&family=Heebo:wght@500;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="is-loading">
+  <main class="page login">
+    <img class="login-logo" src="images/countit-logo.jpg" alt="Countit - ספירה וניהול מלאי בקלות"
+      width="160" height="160">
+    <h1>פתיחת עסק חדש</h1>
+    <p class="login-subtitle text-small">כמה פרטים, ומתחילים לספור</p>
+
+    <form id="signup-form" class="form" novalidate>
+      <div class="field">
+        <label for="business-name">שם העסק</label>
+        <input id="business-name" name="business-name" type="text" maxlength="80" autocomplete="organization"
+          aria-describedby="business-name-error">
+        <p class="field-error" id="business-name-error"></p>
+      </div>
+      <div class="field">
+        <label for="display-name">השם שלך</label>
+        <input id="display-name" name="display-name" type="text" maxlength="60" autocomplete="name"
+          aria-describedby="display-name-error">
+        <p class="field-error" id="display-name-error"></p>
+      </div>
+      <div class="field">
+        <label for="email">מייל</label>
+        <input id="email" name="email" type="email" autocomplete="email" autocapitalize="off" autocorrect="off"
+          spellcheck="false" dir="ltr" aria-describedby="email-error">
+        <p class="field-error" id="email-error"></p>
+      </div>
+      <div class="field">
+        <label for="password">סיסמה</label>
+        <input id="password" name="password" type="password" autocomplete="new-password" dir="ltr"
+          aria-describedby="password-hint password-error">
+        <p class="field-hint caption" id="password-hint">לפחות 8 תווים</p>
+        <p class="field-error" id="password-error"></p>
+      </div>
+      <button type="submit" class="btn btn-primary">פתיחת העסק</button>
+      <p class="form-error" id="signup-message" role="alert"></p>
+      <p class="login-switch">כבר יש לך עסק? <a href="index.html" id="login-link">כניסה</a></p>
+    </form>
+
+    <section class="info-card" id="sent-card" role="status" hidden>
+      <svg class="info-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+      <h2>שלחנו לך מייל לאישור</h2>
+      <p>לחץ על הקישור שנשלח ל-<bdi dir="ltr" id="sent-email"></bdi> כדי לפתוח את העסק. לא הגיע? בדוק גם בספאם.</p>
+      <button type="button" class="btn btn-secondary" id="resend-button">שליחה מחדש</button>
+      <p class="success-note" id="resend-note" hidden></p>
+      <p class="form-error" id="resend-message" role="alert"></p>
+      <p class="login-switch"><a href="index.html" id="back-link">חזרה לכניסה</a></p>
+    </section>
+
+    <p class="footer-note text-small">Countit - ספירת מלאי משותפת</p>
+  </main>
+  <script type="module">
+    import { initSignupPage } from "./js/signup.js";
+    initSignupPage();
+  </script>
+</body>
+</html>

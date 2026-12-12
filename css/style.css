@@ -809,3 +809,157 @@ input[type="number"]::-webkit-outer-spin-button {
   font-weight: 700;
   color: var(--teal);
 }
+
+/* ---------- Sign-up + login links (Milestone 4) ---------- */
+.login-subtitle {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+  text-align: center;
+}
+
+.login-switch {
+  margin: 0;
+  text-align: center;
+}
+
+.login-switch a {
+  font-weight: 700;
+}
+
+/* Amber message: Navy text, Amber icon (DESIGN) */
+.form-error--warning {
+  padding: var(--space-1) var(--space-2);
+  background: var(--amber-light);
+  border: 1px solid var(--amber);
+  border-radius: var(--radius-button);
+  color: var(--navy);
+}
+
+.form-error--warning .icon {
+  color: var(--amber);
+}
+
+/* Mist info card: "we sent you an email", welcome card */
+.info-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-2);
+  background: var(--mist);
+  border-radius: var(--radius);
+}
+
+.info-card h2,
+.info-card h3,
+.info-card p {
+  margin: 0;
+}
+
+.info-card__icon {
+  width: 48px;
+  height: 48px;
+  color: var(--teal);
+}
+
+#sent-card {
+  text-align: center;
+  justify-items: center;
+}
+
+#sent-card .btn {
+  max-width: 320px;
+}
+
+/* Success mark: icon carries the color, text stays Navy for contrast */
+.success-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-weight: 700;
+}
+
+.success-note .icon {
+  color: var(--success);
+}
+
+.welcome-card {
+  position: relative;
+  margin-bottom: var(--space-3);
+}
+
+.welcome-card h3 {
+  padding-left: 48px; /* room for the close button (left side in RTL) */
+}
+
+.welcome-card__close {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-1);
+}
+
+.welcome-card .field input[readonly] {
+  font-size: 16px;
+  background: var(--white);
+}
+
+@media (min-width: 768px) {
+  .welcome-card .btn {
+    max-width: 320px;
+  }
+}
+
+/* ---------- Business logo in the top bar ---------- */
+.topbar-logo {
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  line-height: 16px;
+}
+
+button.topbar-logo {
+  cursor: pointer;
+  border-style: dashed;
+  color: var(--teal);
+}
+
+button.topbar-logo .icon {
+  width: 20px;
+  height: 20px;
+}
+
+button.topbar-logo:hover,
+button.topbar-logo:focus-visible {
+  border-color: var(--teal);
+  outline: 3px solid rgba(0, 127, 120, 0.25);
+}
+
+.topbar-logo.has-logo {
+  background: var(--white);
+  border-style: solid;
+}
+
+.topbar-logo__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.topbar-logo.is-uploading {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.toast {
+  position: fixed;
+  bottom: 96px; /* above the bottom nav */
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  background: var(--navy);
+  color: var(--white);
+  border-radius: var(--radius-button);
+  box-shadow: var(--shadow);
+}

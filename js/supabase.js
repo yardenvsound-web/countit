@@ -15,6 +15,11 @@ export function saveSlug(slug) {
   localStorage.setItem(SLUG_KEY, slug);
 }
 
+// The site's folder URL (works on localhost and on GitHub Pages), e.g. https://x.github.io/countit/
+export function siteBaseUrl() {
+  return new URL(".", location.href).href;
+}
+
 // Login page URL, keeping the business code so the user does not have to type it again
 export function loginUrl() {
   const slug = getSavedSlug();
@@ -38,7 +43,7 @@ export async function fetchSession() {
 
   const { data: business, error: businessError } = await supabase
     .from("businesses")
-    .select("id, slug, name, current_count_id, show_prices_to_employees")
+    .select("id, slug, name, logo_path, current_count_id, show_prices_to_employees")
     .eq("id", profile.business_id)
     .maybeSingle();
   if (businessError) throw businessError;
