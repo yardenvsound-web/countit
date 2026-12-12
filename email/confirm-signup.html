@@ -1,0 +1,32 @@
+<!-- Supabase Auth > Emails > Templates > "Confirm signup".
+     Subject: אישור פתיחת העסק שלך ב-Countit
+     Paste this whole file into the message body. Inline styles only (email clients ignore <style>). -->
+<div dir="rtl" lang="he" style="margin:0;padding:24px 16px;background:#F6FAF9;font-family:Arial,Helvetica,sans-serif;color:#142B3A;text-align:right;">
+  <div style="max-width:480px;margin:0 auto;background:#FFFFFF;border:1px solid #D5DDE5;border-radius:16px;padding:32px 24px;">
+    <p style="margin:0 0 24px;font-size:24px;font-weight:bold;color:#007F78;">Countit</p>
+    <h1 style="margin:0 0 16px;font-size:22px;line-height:30px;color:#142B3A;">
+      שלום {{ .Data.signup_display_name }},
+    </h1>
+    <p style="margin:0 0 8px;font-size:16px;line-height:24px;">
+      קיבלנו בקשה לפתוח את העסק <strong>{{ .Data.signup_business_name }}</strong> ב-Countit.
+    </p>
+    <p style="margin:0 0 24px;font-size:16px;line-height:24px;">
+      כדי לפתוח את העסק ולהיכנס, לחצו על הכפתור:
+    </p>
+    <p style="margin:0 0 24px;text-align:center;">
+      <a href="{{ .ConfirmationURL }}"
+        style="display:inline-block;background:#007F78;color:#FFFFFF;text-decoration:none;font-size:16px;font-weight:bold;padding:14px 32px;border-radius:12px;">
+        אישור ופתיחת העסק
+      </a>
+    </p>
+    <p style="margin:0 0 8px;font-size:14px;line-height:22px;color:#64748B;">
+      הקישור בתוקף לזמן מוגבל. אם הוא כבר לא עובד, אפשר להירשם שוב מאותו מייל.
+    </p>
+    <p style="margin:0;font-size:14px;line-height:22px;color:#64748B;">
+      לא ביקשת לפתוח עסק? אפשר להתעלם מהמייל הזה, ושום דבר לא ייפתח.
+    </p>
+  </div>
+  <p style="max-width:480px;margin:16px auto 0;font-size:12px;line-height:18px;color:#64748B;text-align:center;">
+    Countit - ספירת מלאי משותפת
+  </p>
+</div>

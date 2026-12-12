@@ -103,3 +103,6 @@ returning b.slug, b.name, b.current_count_id;
 
 **6. בודקים**
 פותחים את הקישור ונכנסים. בסרגל העליון מופיעים שם העסק ו"שלום, [שם] (בעל העסק)", ובתפריט יש "ניהול העסק".
+
+## שליחת מיילים
+מייל האישור בהרשמה נשלח דרך Resend מהדומיין `yardenvapps.com` (פרטים ב-ADR-27 ב-`spec/ARCHITECTURE.md`). התבנית בעברית ב-`email/confirm-signup.html`; אחרי שינוי בה, מדביקים אותה מחדש ב-Supabase: Authentication ← Emails ← Templates ← Confirm signup.
