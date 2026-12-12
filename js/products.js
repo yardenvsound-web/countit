@@ -1,14 +1,14 @@
-// Product list: load, search, quantity entry + save (with history), and the edit dialog.
+// Product list: load, search, quantity entry + save (with history and the
+// "already counted" alert), and the edit dialog.
 import { supabase } from "./supabase.js";
 import {
-  renderProductFields, loadUnits, fillUnits, fillCategories, readProductFields,
+  ICON_WARNING, renderProductFields, loadUnits, fillUnits, fillCategories, readProductFields,
   fillProductFields, validateProduct, setFieldError, clearErrorsOnInput, parseQuantity, normalizeName, formatQuantity,
 } from "./product-form.js";
 
 const ICON_LOCK =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 
-const MAX_SAVE_ATTEMPTS = 3;
 const MSG_OFFLINE = "העדכון לא נשמר. בדקו את החיבור ונסו שוב.";
 const MSG_BLOCKED = "המוצר חסום לעדכון.";
 
@@ -195,6 +195,9 @@ function qtyButton(label, ariaLabel) {
 }
 
 // ---------- Quantity editor inside the card ----------
+// Save flow (spec/ARCHITECTURE.md "how a quantity update works"):
+// not counted yet -> insert; already counted -> "already counted" alert first,
+// and only "confirm" adds, with a conditional update on `version`.
 
 function buildEditor(product, card) {
   const inputId = `qty-${product.id}`;
@@ -208,14 +211,31 @@ function buildEditor(product, card) {
       <input id="${inputId}" type="number" step="any" dir="ltr" aria-describedby="${inputId}-error">
       <p class="field-error" id="${inputId}-error" role="alert"></p>
     </div>
-    <div class="button-row">
+    <div class="button-row" data-actions>
       <button type="submit" class="btn btn-primary">שמור</button>
       <button type="button" class="btn btn-secondary" data-cancel>ביטול</button>
+    </div>
+    <div class="warning-card counted-alert" data-alert role="alert" hidden>
+      <p class="warning-card__text" data-alert-text></p>
+      <p class="text-small" data-alert-changed hidden>הכמות השתנתה בזמן שההתראה הייתה פתוחה.</p>
+      <div class="button-row">
+        <button type="button" class="btn btn-primary" data-confirm>אישור הוספה</button>
+        <button type="button" class="btn btn-secondary" data-alert-cancel>ביטול</button>
+      </div>
     </div>`;
 
   const input = form.querySelector("input");
   const error = form.querySelector(".field-error");
+  const actions = form.querySelector("[data-actions]");
   const saveButton = form.querySelector('button[type="submit"]');
+  const alertBox = form.querySelector("[data-alert]");
+  const alertText = form.querySelector("[data-alert-text]");
+  const alertChanged = form.querySelector("[data-alert-changed]");
+  const confirmButton = form.querySelector("[data-confirm]");
+
+  // While the alert is open: the quantity to add and the row version it was shown for
+  let pending = null;
+  let busy = false;
 
   function setError(message) {
     error.textContent = message;
@@ -224,6 +244,7 @@ function buildEditor(product, card) {
   }
 
   function open(startValue) {
+    if (pending) return;
     if (state.openEditor && state.openEditor !== product.id) {
       closeEditorOf(state.openEditor);
     }
@@ -237,6 +258,7 @@ function buildEditor(product, card) {
   }
 
   function close() {
+    hideAlert();
     form.hidden = true;
     setError("");
     if (state.openEditor === product.id) state.openEditor = null;
@@ -245,24 +267,101 @@ function buildEditor(product, card) {
 
   // "+" / "-": open with 1 / -1, or change the number in the open field by one
   function step(delta) {
+    if (pending) return;
     if (form.hidden) {
       open(String(delta));
       return;
     }
     const current = parseQuantity(input.value) ?? 0;
-    input.value = String(Math.round((current + delta) * 1000) / 1000);
+    input.value = String(round(current + delta));
     setError("");
     input.focus();
   }
 
+  function showAlert(row, added, changed) {
+    pending = { added, version: row.version, quantityBefore: Number(row.quantity) };
+    state.items.set(product.id, row);
+
+    const who = state.names.get(row.last_counted_by) || "משתמש";
+    const quantity = Number(row.quantity);
+    const number = document.createElement("bdi");
+    number.dir = "ltr";
+    number.className = "number";
+    number.textContent = formatQuantity(quantity);
+    alertText.innerHTML = ICON_WARNING;
+    const body = document.createElement("span");
+    body.append(`המוצר כבר נספר על ידי ${who}, `, number, ` ${product.unit}`);
+    if (quantity < 0) body.append(" (חוסר)");
+    body.append(". להוסיף את הספירה שלך?");
+    alertText.append(body);
+
+    // Keep the card's own number in step with the alert
+    const cardQty = card.querySelector(".product-card__qty");
+    if (cardQty) cardQty.textContent = formatQuantity(quantity);
+    const cardUpdated = card.querySelector(".product-card__updated");
+    if (cardUpdated) cardUpdated.textContent = `עודכן: ${who} ${timeAgo(row.updated_at)}`;
+
+    alertChanged.hidden = !changed;
+    input.readOnly = true;
+    actions.hidden = true;
+    alertBox.hidden = false;
+    confirmButton.disabled = false;
+    confirmButton.textContent = "אישור הוספה";
+    confirmButton.focus();
+  }
+
+  function hideAlert() {
+    pending = null;
+    input.readOnly = false;
+    actions.hidden = false;
+    alertBox.hidden = true;
+  }
+
+  // Saved: show the new quantity and move focus back to the card's quantity button
+  function finish(row) {
+    state.items.set(product.id, row);
+    state.openEditor = null;
+    rerenderCard(product.id);
+    state.cards.get(product.id)?.querySelector(".qty-value")?.focus();
+  }
+
+  // Cancel in the alert: nothing is saved; the card shows the latest quantity
+  function cancelAlert() {
+    if (busy) return;
+    finish(state.items.get(product.id));
+  }
+
+  async function handleFailure(err) {
+    const reason = err?.rejected || err?.noRow ? await rejectionReason(product.id) : null;
+    if (reason === "count-changed") return countChanged();
+    if (reason === "blocked") {
+      hideAlert();
+      setError(MSG_BLOCKED);
+      setTimeout(loadData, 1500);
+      return;
+    }
+    if (pending) {
+      confirmButton.disabled = false;
+      confirmButton.textContent = "אישור הוספה";
+      alertChanged.hidden = true;
+      setError(MSG_OFFLINE);
+    } else {
+      setError(MSG_OFFLINE);
+    }
+  }
+
   form.querySelector("[data-cancel]").addEventListener("click", close);
-  input.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") close();
+  form.querySelector("[data-alert-cancel]").addEventListener("click", cancelAlert);
+  form.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (pending) cancelAlert();
+    else close();
   });
   input.addEventListener("input", () => setError(""));
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (pending || busy) return;
     const added = parseQuantity(input.value);
     if (added === null) {
       setError("יש להזין כמות (אפשר 0 או מספר שלילי)");
@@ -270,23 +369,36 @@ function buildEditor(product, card) {
       return;
     }
     setError("");
+    busy = true;
     saveButton.disabled = true;
     saveButton.textContent = "שומר...";
     try {
-      const row = await saveCount(product.id, added);
-      state.items.set(product.id, row);
-      state.openEditor = null;
-      rerenderCard(product.id);
-      state.cards.get(product.id)?.querySelector(".qty-value")?.focus();
+      const result = await saveIfNotCounted(product.id, added);
+      if (result.saved) finish(result.saved);
+      else showAlert(result.counted, added, false);
     } catch (err) {
+      await handleFailure(err);
+    } finally {
+      busy = false;
       saveButton.disabled = false;
       saveButton.textContent = "שמור";
-      if (err.blocked) {
-        setError(MSG_BLOCKED);
-        setTimeout(loadData, 1500);
-      } else {
-        setError(MSG_OFFLINE);
-      }
+    }
+  });
+
+  confirmButton.addEventListener("click", async () => {
+    if (!pending || busy) return;
+    busy = true;
+    setError("");
+    confirmButton.disabled = true;
+    confirmButton.textContent = "שומר...";
+    try {
+      const result = await addToCounted(product.id, pending);
+      if (result.saved) finish(result.saved);
+      else showAlert(result.counted, pending.added, true); // someone added meanwhile
+    } catch (err) {
+      await handleFailure(err);
+    } finally {
+      busy = false;
     }
   });
 
@@ -297,80 +409,120 @@ function closeEditorOf(productId) {
   state.cards.get(productId)?.closeEditor?.();
 }
 
-// ---------- Saving a count (spec/ARCHITECTURE.md "how a quantity update works") ----------
-// Not counted yet: insert the row. Already counted: add to it with a conditional update on
-// `version`, retrying when someone else updated first. The "already counted" alert with
-// confirm/cancel is added in Milestone 4, right before the conditional update (ADR-8).
+// ---------- Saving a count ----------
+
+const ITEM_COLUMNS = "product_id, quantity, version, last_counted_by, updated_at";
 
 function round(value) {
   return Math.round(value * 1000) / 1000;
 }
 
-function isBlockedError(error) {
+function isRejectedError(error) {
   return error?.code === "42501"; // row level security rejected the write
 }
 
-async function saveCount(productId, added) {
-  const { business, profile } = state.session;
-  const countId = business.current_count_id;
-  let saved = null;
-  let before = 0;
-
-  for (let attempt = 0; attempt < MAX_SAVE_ATTEMPTS && !saved; attempt++) {
-    const { data: current, error: readError } = await supabase.from("count_items")
-      .select("quantity, version")
-      .eq("count_id", countId).eq("product_id", productId)
-      .maybeSingle();
-    if (readError) throw readError;
-
-    if (!current) {
-      const { data, error } = await supabase.from("count_items")
-        .insert({
-          count_id: countId, product_id: productId, business_id: business.id,
-          quantity: round(added), version: 1, last_counted_by: profile.id,
-        })
-        .select("product_id, quantity, version, last_counted_by, updated_at")
-        .single();
-      if (error?.code === "23505") continue; // someone counted it meanwhile: read again
-      if (isBlockedError(error)) throw { blocked: true };
-      if (error) throw error;
-      saved = data;
-      before = 0;
-    } else {
-      const quantityBefore = Number(current.quantity);
-      const { data, error } = await supabase.from("count_items")
-        .update({
-          quantity: round(quantityBefore + added),
-          version: current.version + 1,
-          last_counted_by: profile.id,
-        })
-        .eq("count_id", countId).eq("product_id", productId).eq("version", current.version)
-        .select("product_id, quantity, version, last_counted_by, updated_at");
-      if (isBlockedError(error)) throw { blocked: true };
-      if (error) throw error;
-      if (data.length === 1) {
-        saved = data[0];
-        before = quantityBefore;
-      }
-      // No row updated: a newer version exists (or the product was blocked). Try again.
-    }
+// The latest row of the product in the current count (null = not counted yet)
+async function readItem(productId) {
+  const { data, error } = await supabase.from("count_items")
+    .select(ITEM_COLUMNS)
+    .eq("count_id", state.session.business.current_count_id)
+    .eq("product_id", productId)
+    .maybeSingle();
+  if (error) throw error;
+  if (data && !state.names.has(data.last_counted_by)) {
+    // Counted by a user added after the page loaded
+    const { data: who } = await supabase.from("profiles")
+      .select("id, display_name").eq("id", data.last_counted_by).maybeSingle();
+    if (who) state.names.set(who.id, who.display_name);
   }
+  return data;
+}
 
-  if (!saved) {
-    const { data: product } = await supabase.from("products")
-      .select("is_blocked").eq("id", productId).maybeSingle();
-    if (product?.is_blocked) throw { blocked: true };
+async function addHistory(productId, added, before, after) {
+  const { business, profile } = state.session;
+  const { error } = await supabase.from("count_entries").insert({
+    business_id: business.id, count_id: business.current_count_id, product_id: productId,
+    user_id: profile.id, quantity_added: round(added),
+    quantity_before: before, quantity_after: after,
+  });
+  if (error) console.error("History entry was not saved", error);
+}
+
+// Not counted yet: insert the row. Already counted: return it, so the alert can be shown.
+async function saveIfNotCounted(productId, added) {
+  const { business, profile } = state.session;
+  const current = await readItem(productId);
+  if (current) return { counted: current };
+
+  const { data, error } = await supabase.from("count_items")
+    .insert({
+      count_id: business.current_count_id, product_id: productId, business_id: business.id,
+      quantity: round(added), version: 1, last_counted_by: profile.id,
+    })
+    .select(ITEM_COLUMNS)
+    .single();
+  if (error?.code === "23505") {
+    // Someone counted it a moment ago
+    const counted = await readItem(productId);
+    if (counted) return { counted };
     throw new Error("conflict");
   }
+  if (isRejectedError(error)) throw { rejected: true };
+  if (error) throw error;
 
-  const { error: historyError } = await supabase.from("count_entries").insert({
-    business_id: business.id, count_id: countId, product_id: productId,
-    user_id: profile.id, quantity_added: round(added),
-    quantity_before: before, quantity_after: Number(saved.quantity),
-  });
-  if (historyError) console.error("History entry was not saved", historyError);
+  await addHistory(productId, added, 0, Number(data.quantity));
+  return { saved: data };
+}
 
-  return saved;
+// "Confirm add": one conditional update on the version shown in the alert.
+// No row updated = someone added meanwhile: return the fresh row for an updated alert.
+async function addToCounted(productId, { added, version, quantityBefore }) {
+  const { business, profile } = state.session;
+  const { data, error } = await supabase.from("count_items")
+    .update({
+      quantity: round(quantityBefore + added),
+      version: version + 1,
+      last_counted_by: profile.id,
+    })
+    .eq("count_id", business.current_count_id).eq("product_id", productId).eq("version", version)
+    .select(ITEM_COLUMNS);
+  if (isRejectedError(error)) throw { rejected: true };
+  if (error) throw error;
+
+  if (data.length === 1) {
+    await addHistory(productId, added, quantityBefore, Number(data[0].quantity));
+    return { saved: data[0] };
+  }
+
+  // Not updated: a newer version, a blocked product, or a new count
+  const counted = await readItem(productId);
+  if (!counted || counted.version === version) throw { noRow: true };
+  return { counted };
+}
+
+// Why a write was rejected: the owner started a new count, or the product is blocked
+async function rejectionReason(productId) {
+  const { business } = state.session;
+  const [businessRow, productRow] = await Promise.all([
+    supabase.from("businesses").select("current_count_id").eq("id", business.id).maybeSingle(),
+    supabase.from("products").select("is_blocked").eq("id", productId).maybeSingle(),
+  ]);
+  const countId = businessRow.data?.current_count_id;
+  if (countId && countId !== business.current_count_id) {
+    business.current_count_id = countId;
+    return "count-changed";
+  }
+  if (productRow.data?.is_blocked) return "blocked";
+  return null;
+}
+
+// The owner started a new count while this page was open: reload with the new count
+function countChanged() {
+  const notice = $("page-notice");
+  notice.innerHTML = ICON_WARNING;
+  notice.append(" בעל העסק התחיל ספירה חדשה. הרשימה נטענה מחדש, אפשר להמשיך לספור.");
+  notice.hidden = false;
+  loadData();
 }
 
 // ---------- Search ----------
@@ -445,7 +597,7 @@ function setupEditDialog() {
 
     saveButton.disabled = false;
     saveButton.textContent = "שמור";
-    if (error && !isBlockedError(error)) {
+    if (error && !isRejectedError(error)) {
       errorBox.textContent = MSG_OFFLINE.replace("העדכון", "השינוי");
       return;
     }

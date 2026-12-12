@@ -28,9 +28,31 @@
       <p class="text-small">הצעד הבא: הוסף עובדים ומוצרים</p>
     </section>
 
-    <!-- Admin tools are built in Milestones 5-8. -->
-    <p class="text-small">כלי הניהול ייבנו בשלבים הבאים.</p>
+    <!-- Count actions. "Count summary" joins in Milestone 9. -->
+    <section class="admin-actions" aria-label="פעולות ספירה">
+      <button type="button" class="btn action-button action-button--warning" id="new-count">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>
+        התחל ספירה מחדש
+      </button>
+      <p class="success-note" id="new-count-note" role="status" hidden></p>
+    </section>
+
+    <!-- Employees, prices, blocking, summary, name and import are built in Milestones 6-9. -->
+    <p class="text-small">שאר כלי הניהול ייבנו בשלבים הבאים.</p>
   </main>
+
+  <dialog class="dialog" id="new-count-dialog" aria-labelledby="new-count-title" aria-describedby="new-count-text">
+    <div class="form">
+      <h2 id="new-count-title">להתחיל ספירה חדשה?</h2>
+      <p id="new-count-text">הכמויות של כל המוצרים יתחילו מ-0. הספירה הנוכחית לא נמחקת ונשמרת עם התאריך שלה.</p>
+      <p class="form-error" id="new-count-error" role="alert"></p>
+      <div class="button-row">
+        <button type="button" class="btn btn-primary" id="new-count-confirm">התחל ספירה חדשה</button>
+        <button type="button" class="btn btn-secondary" id="new-count-cancel">ביטול</button>
+      </div>
+    </div>
+  </dialog>
   <script type="module">
     import { loadSession } from "./js/supabase.js";
     import { renderTopbar } from "./js/auth.js";

@@ -117,10 +117,21 @@ async function saveProduct({ profile, business }, fields, quantity) {
   if (error) return { ok: false };
 
   // First count of the new product in the current count
-  const { error: itemError } = await supabase.from("count_items").insert({
+  const insertItem = () => supabase.from("count_items").insert({
     count_id: business.current_count_id, product_id: product.id, business_id: business.id,
     quantity, version: 1, last_counted_by: profile.id,
   });
+  let { error: itemError } = await insertItem();
+  if (itemError?.code === "42501") {
+    // Rejected: maybe the owner started a new count while the form was open.
+    // A new product has nothing to confirm, so its quantity goes into the new count.
+    const { data: fresh } = await supabase.from("businesses")
+      .select("current_count_id").eq("id", business.id).maybeSingle();
+    if (fresh?.current_count_id && fresh.current_count_id !== business.current_count_id) {
+      business.current_count_id = fresh.current_count_id;
+      ({ error: itemError } = await insertItem());
+    }
+  }
   if (itemError) return { ok: false, productCreated: true };
 
   const { error: historyError } = await supabase.from("count_entries").insert({

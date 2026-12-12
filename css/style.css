@@ -963,3 +963,43 @@ button.topbar-logo:focus-visible {
   border-radius: var(--radius-button);
   box-shadow: var(--shadow);
 }
+
+/* ---------- Count actions (admin) ---------- */
+.admin-actions {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+.action-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  color: var(--navy);
+}
+
+/* "Start a new count": light Amber with an Amber warning icon (DESIGN) */
+.action-button--warning {
+  background: var(--amber-light);
+  border: 1px solid var(--amber);
+}
+
+.action-button--warning .icon {
+  color: var(--amber);
+}
+
+@media (min-width: 600px) {
+  .admin-actions .action-button {
+    max-width: 320px;
+  }
+}
+
+/* "Already counted" alert inside a product card */
+.counted-alert {
+  margin-top: 4px;
+}
+
+.qty-editor input[readonly] {
+  background: var(--background);
+}
