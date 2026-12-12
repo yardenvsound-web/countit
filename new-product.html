@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400&family=Heebo:wght@500;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body class="is-loading">
+<body class="is-loading has-bottom-nav">
   <header class="topbar">
     <div class="topbar__inner">
       <div class="logo-placeholder logo-placeholder--small" id="topbar-logo" aria-hidden="true">לוגו</div>
@@ -41,12 +41,25 @@
     </form>
   </main>
 
+  <nav class="bottom-nav" aria-label="ניווט תחתון">
+    <a class="bottom-nav__item" href="products.html">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/></svg>
+      רשימת מוצרים
+    </a>
+    <a class="bottom-nav__item is-active" href="new-product.html" aria-current="page">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      הוספת מוצר
+    </a>
+  </nav>
+
   <script type="module">
     import { loadSession } from "./js/supabase.js";
     import { initNewProductPage } from "./js/new-product.js";
     import { setupLogo } from "./js/logo.js";
+    import { addAdminNavItem } from "./js/auth.js";
     const session = await loadSession();
     setupLogo(document.getElementById("topbar-logo"), session);
+    if (session.profile.role === "owner") addAdminNavItem("new-product.html");
     initNewProductPage(session);
   </script>
 </body>

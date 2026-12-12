@@ -238,7 +238,7 @@ export function renderTopbar({ profile, business }, { variant = "products" } = {
 }
 
 // Owner only: "ניהול העסק" in the bottom bar, so it is one tap away on a phone
-function addAdminNavItem(currentPage) {
+export function addAdminNavItem(currentPage) {
   const nav = document.querySelector(".bottom-nav");
   if (!nav || nav.querySelector('[href="admin.html"]')) return;
   const link = document.createElement("a");
