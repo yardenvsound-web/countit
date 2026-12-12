@@ -80,3 +80,7 @@ desktop.ini
 tmp/
 temp/
 *.tmp
+
+# Internal price list: kept on this computer only
+docs/pricing.html
+docs/countit-pricing.pdf
