@@ -97,6 +97,32 @@
       </section>
     </div>
 
+    <!-- Current count summary: products counted out of all, and how much each person counted -->
+    <section class="card admin-section count-summary" aria-labelledby="count-summary-title">
+      <h2 id="count-summary-title" class="section-title">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>
+        סיכום הספירה הנוכחית
+      </h2>
+      <p class="form-error" id="count-summary-error" role="alert"></p>
+      <div class="stat-tiles">
+        <div class="stat-tile">
+          <p class="stat-tile__label">מוצרים שנספרו</p>
+          <p class="stat-tile__value"><bdi class="number" dir="ltr" id="summary-counted">–</bdi></p>
+          <p class="caption" id="summary-counted-of"></p>
+        </div>
+        <div class="stat-tile">
+          <p class="stat-tile__label">עדכוני ספירה</p>
+          <p class="stat-tile__value"><bdi class="number" dir="ltr" id="summary-updates">–</bdi></p>
+          <p class="caption">כל הוספה או הורדה של כמות</p>
+        </div>
+      </div>
+      <h3 class="stock-chart__title">כמה כל עובד ספר</h3>
+      <p class="text-small" id="people-empty" hidden>עוד אף אחד לא ספר בספירה הנוכחית.</p>
+      <ol class="bar-list" id="people-bars"></ol>
+      <p class="caption">מספר המוצרים השונים שכל אחד ספר בספירה הנוכחית.</p>
+    </section>
+
     <!-- Stock chart: products with the most and the least quantity in the current count -->
     <section class="card admin-section stock-chart" aria-labelledby="stock-title">
       <h2 id="stock-title" class="section-title">

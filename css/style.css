@@ -1198,6 +1198,44 @@ input[type="number"]::-webkit-outer-spin-button {
   gap: var(--space-1);
 }
 
+/* ---------- Current count summary (admin): stat tiles + per-person bars ---------- */
+.count-summary {
+  margin-bottom: var(--space-3);
+}
+
+.stat-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.stat-tile {
+  padding: var(--space-2);
+  background: var(--mist);
+  border-radius: var(--radius-button);
+}
+
+.stat-tile p {
+  margin: 0;
+}
+
+.stat-tile__label {
+  font-size: 14px;
+}
+
+.stat-tile__value {
+  color: var(--teal);
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 32px;
+  line-height: 40px;
+}
+
+.count-summary .bar-list {
+  margin-bottom: var(--space-1);
+}
+
 /* ---------- Stock chart (admin): horizontal bars, one hue, value labeled on every row ---------- */
 .stock-chart {
   margin-bottom: var(--space-3);

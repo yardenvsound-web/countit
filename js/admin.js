@@ -3,7 +3,7 @@
 // Blocking, summary, name and import come in Milestones 8-9.
 import { supabase, siteBaseUrl } from "./supabase.js";
 import { API_BASE_URL } from "./config.js";
-import { countUpdatesByUser, loadStockExtremes } from "./summary.js";
+import { countUpdatesByUser, loadStockExtremes, loadCountByPerson } from "./summary.js";
 import { formatQuantity } from "./product-form.js";
 
 const ICON_CHECK =
@@ -479,6 +479,57 @@ function initPricesSwitch({ business }) {
   });
 }
 
+// ---------- Current count summary: products counted, updates, and per person ----------
+function initCountSummary({ business }) {
+  function personRow(person, max) {
+    const li = document.createElement("li");
+    li.className = "bar-row";
+    li.title = `${person.name}: ${person.products} מוצרים, ${person.updates} עדכונים`;
+    const name = document.createElement("span");
+    name.className = "bar-row__name";
+    name.textContent = person.name;
+    const track = document.createElement("span");
+    track.className = "bar-row__track";
+    track.setAttribute("aria-hidden", "true");
+    const bar = document.createElement("span");
+    bar.className = "bar-row__bar";
+    bar.style.width = `${Math.max((person.products / max) * 100, 2)}%`;
+    track.append(bar);
+    const value = document.createElement("span");
+    value.className = "bar-row__value";
+    const number = document.createElement("bdi");
+    number.className = "number";
+    number.dir = "ltr";
+    number.textContent = String(person.products);
+    value.append(number, person.products === 1 ? " מוצר" : " מוצרים");
+    li.append(name, track, value);
+    return li;
+  }
+
+  async function load() {
+    $("count-summary-error").textContent = "";
+    let people, stock;
+    try {
+      [people, stock] = await Promise.all([
+        loadCountByPerson(business.id, business.current_count_id),
+        loadStockExtremes(business.current_count_id),
+      ]);
+    } catch {
+      $("count-summary-error").textContent = "הסיכום לא נטען. בדקו את החיבור ורעננו את הדף.";
+      return;
+    }
+    $("summary-counted").textContent = String(stock.counted);
+    $("summary-counted-of").textContent = `מתוך ${stock.total} מוצרים`;
+    $("summary-updates").textContent = String(people.reduce((sum, p) => sum + p.updates, 0));
+    const max = Math.max(...people.map((p) => p.products), 1);
+    $("people-bars").replaceChildren(...people.map((p) => personRow(p, max)));
+    $("people-empty").hidden = people.length > 0;
+  }
+
+  document.addEventListener("countit:new-count", load);
+  load();
+}
+
 // ---------- Stock chart: most / least quantity in the current count ----------
 function initStockChart({ business }) {
   // Both lists share one scale, so a short bar always means a small quantity
@@ -563,5 +614,6 @@ export function initAdminPage(session) {
   initNewCount(session);
   initEmployees(session);
   initPricesSwitch(session);
+  initCountSummary(session);
   initStockChart(session);
 }
