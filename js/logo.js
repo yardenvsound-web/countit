@@ -16,7 +16,7 @@ async function signedLogoUrl(path) {
 }
 
 // Short message at the bottom of the screen
-function toast(text) {
+export function toast(text) {
   const note = document.createElement("p");
   note.className = "toast";
   note.setAttribute("role", "alert");

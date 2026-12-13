@@ -5,6 +5,7 @@ import { supabase, siteBaseUrl } from "./supabase.js";
 import { API_BASE_URL } from "./config.js";
 import { countUpdatesByUser, loadStockExtremes, loadCountByPerson } from "./summary.js";
 import { formatQuantity } from "./product-form.js";
+import { initCategories } from "./admin-categories.js";
 
 const ICON_CHECK =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
@@ -614,6 +615,7 @@ export function initAdminPage(session) {
   initNewCount(session);
   initEmployees(session);
   initPricesSwitch(session);
+  initCategories(session);
   initCountSummary(session);
   initStockChart(session);
 }

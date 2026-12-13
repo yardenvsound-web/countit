@@ -97,6 +97,27 @@
       </section>
     </div>
 
+    <!-- Categories of the business (Milestone 7): grouped list, add / edit / reorder / hide -->
+    <section class="card admin-section categories-card" aria-labelledby="categories-title">
+      <h2 id="categories-title" class="section-title">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>
+        קטגוריות
+      </h2>
+      <p class="caption">הקטגוריות מוצעות בטופס המוצר, והעובדים מסננים לפיהן ברשימת המוצרים.</p>
+      <button type="button" class="btn btn-secondary" id="add-category">+ הוספת קטגוריה</button>
+      <p class="form-error" id="categories-error" role="alert"></p>
+      <p class="text-small" id="categories-loading">טוען קטגוריות...</p>
+      <p class="text-small" id="categories-empty" hidden>
+        אין עדיין קטגוריות. הוסף קטגוריה כדי שהעובדים יוכלו לבחור ולסנן.
+      </p>
+      <div id="categories-list"></div>
+      <details class="categories-hidden" id="categories-hidden" hidden>
+        <summary id="categories-hidden-summary"></summary>
+        <ul class="category-rows" id="categories-hidden-list"></ul>
+      </details>
+    </section>
+
     <!-- Current count summary: products counted out of all, and how much each person counted -->
     <section class="card admin-section count-summary" aria-labelledby="count-summary-title">
       <h2 id="count-summary-title" class="section-title">
@@ -189,6 +210,30 @@
       <div class="button-row">
         <button type="submit" class="btn btn-primary" id="employee-save">הוסף עובד</button>
         <button type="button" class="btn btn-secondary" id="employee-cancel">ביטול</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dialog" id="category-dialog" aria-labelledby="category-dialog-title">
+    <form class="form" id="category-form" novalidate>
+      <h2 id="category-dialog-title">הוספת קטגוריה</h2>
+      <div class="field">
+        <label for="cat-name">שם הקטגוריה <span class="required" aria-hidden="true">*</span></label>
+        <input id="cat-name" type="text" maxlength="60" required autocomplete="off"
+          aria-describedby="cat-name-hint cat-name-error">
+        <p class="caption field-hint" id="cat-name-hint" hidden></p>
+        <p class="field-error" id="cat-name-error" role="alert"></p>
+      </div>
+      <div class="field">
+        <label for="cat-group">קבוצה (רשות)</label>
+        <input id="cat-group" type="text" maxlength="60" class="dropdown-input" autocomplete="off"
+          aria-describedby="cat-group-hint">
+        <p class="caption field-hint" id="cat-group-hint">לבחור קבוצה קיימת או להקליד חדשה.</p>
+      </div>
+      <p class="form-error" id="category-form-error" role="alert"></p>
+      <div class="button-row">
+        <button type="submit" class="btn btn-primary" id="category-save">שמור</button>
+        <button type="button" class="btn btn-secondary" id="category-cancel">ביטול</button>
       </div>
     </form>
   </dialog>

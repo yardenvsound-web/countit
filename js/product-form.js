@@ -1,5 +1,6 @@
 // Shared helpers for the new-product form and the edit-product dialog:
 // field markup, units list, category suggestions, the shared dropdown, reading values and validation.
+import { groupCategories } from "./categories.js";
 
 export const ICON_WARNING =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>';
@@ -89,7 +90,9 @@ export function renderProductFields(container, prefix, { withQuantity = false, w
 // ---------- Shared dropdown ----------
 // One custom list for both fields, so they open with the same size, position and text
 // (the browser's own select and suggestion popups look different from each other).
-function setupDropdown(input, { editable }) {
+// Options are strings; { header: "..." } adds a group title that cannot be chosen and is shown
+// only when at least one option under it matches what was typed.
+export function setupDropdown(input, { editable }) {
   const wrap = document.createElement("div");
   wrap.className = "dropdown-wrap";
   input.replaceWith(wrap);
@@ -113,23 +116,41 @@ function setupDropdown(input, { editable }) {
   let active = -1;
   let choosing = false;
 
-  const items = () => [...list.children];
+  const items = () => [...list.querySelectorAll('li[role="option"]')];
 
   function render() {
     const query = editable ? normalizeName(input.value) : "";
-    const shown = query ? options.filter((o) => normalizeName(o).includes(query)) : options;
-    list.replaceChildren(...shown.map((option, index) => {
+    const matching = (option) => !query || normalizeName(option).includes(query);
+    const nodes = [];
+    let header = null;
+    let index = 0;
+    for (const option of options) {
+      if (typeof option === "object") {
+        header = option.header;
+        continue;
+      }
+      if (!matching(option)) continue;
+      if (header !== null) {
+        const title = document.createElement("li");
+        title.className = "dropdown-group";
+        title.setAttribute("role", "presentation");
+        title.textContent = header;
+        title.addEventListener("mousedown", (event) => event.preventDefault());
+        nodes.push(title);
+        header = null;
+      }
       const li = document.createElement("li");
-      li.id = `${list.id}-${index}`;
+      li.id = `${list.id}-${index++}`;
       li.setAttribute("role", "option");
       li.textContent = option;
       const selected = option === input.value;
       li.setAttribute("aria-selected", String(selected));
       li.addEventListener("mousedown", (event) => event.preventDefault()); // keep focus in the field
       li.addEventListener("click", () => choose(option));
-      return li;
-    }));
-    return shown.length > 0;
+      nodes.push(li);
+    }
+    list.replaceChildren(...nodes);
+    return index > 0;
   }
 
   function highlight() {
@@ -248,11 +269,28 @@ export function fillUnits(input, units, current = "") {
   input.value = current;
 }
 
-// Category suggestions from the categories the business already uses
-export function fillCategories(input, products) {
-  const categories = [...new Set(products.map((p) => p.category).filter(Boolean))]
+// Category suggestions.
+// With a category list (categories table): active categories by group, then categories typed
+// in products that are not in the list at all (hidden ones are not offered).
+// Without a list: the categories the business already uses, as before.
+export function fillCategories(input, products, categories = []) {
+  const used = [...new Set(products.map((p) => p.category).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, "he"));
-  input.dropdown.setOptions(categories);
+  if (categories.length === 0) {
+    input.dropdown.setOptions(used);
+    return;
+  }
+  const known = new Set(categories.map((c) => c.name));
+  const options = [];
+  // Categories without a group first (no title), then each group under its title
+  const groups = groupCategories(categories.filter((c) => c.is_active));
+  for (const group of [...groups.filter((g) => !g.name), ...groups.filter((g) => g.name)]) {
+    if (group.name) options.push({ header: group.name });
+    options.push(...group.categories.map((c) => c.name));
+  }
+  const extra = used.filter((name) => !known.has(name));
+  if (extra.length) options.push({ header: "קטגוריות נוספות" }, ...extra);
+  input.dropdown.setOptions(options);
 }
 
 function clean(value) {

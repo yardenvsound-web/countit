@@ -19,6 +19,10 @@
       <input id="search" type="search" placeholder="חפש מוצר לפי שם..." autocomplete="off">
     </div>
 
+    <!-- Category filter (Milestone 7): shown only when the business has a category list -->
+    <div class="chip-row" id="category-filter" role="group" aria-label="סינון לפי קבוצה" hidden></div>
+    <div class="chip-row chip-row--sub" id="category-subfilter" role="group" aria-label="סינון לפי קטגוריה" hidden></div>
+
     <a class="btn btn-primary add-product" id="add-product" href="new-product.html">+ הוספת מוצר חדש</a>
 
     <p class="form-error page-error" id="page-error" role="alert"></p>
@@ -28,7 +32,7 @@
     <ul class="product-list" id="product-list" aria-label="מוצרים"></ul>
 
     <div class="empty-state card" id="empty-state" hidden>
-      <p><strong>לא נמצא מוצר</strong></p>
+      <p><strong id="empty-title">לא נמצא מוצר</strong></p>
       <a class="btn btn-secondary" id="empty-add" href="new-product.html">+ הוספת מוצר חדש</a>
     </div>
   </main>

@@ -1,6 +1,6 @@
 -- Countit self sign-up (Must 25, see spec/ARCHITECTURE.md "הרשמה עצמית" and ADR-12).
 -- Opens a business, its owner profile and a first count when a sign-up email is confirmed.
--- Run after policies.sql. Safe to run again.
+-- Run after policies.sql and categories.sql (business_type column). Safe to run again.
 
 -- Random 6-char business code, without look-alike characters (0/o, 1/l)
 create or replace function public.generate_business_slug()
@@ -33,6 +33,7 @@ as $$
 declare
   v_business_name text;
   v_display_name text;
+  v_business_type text;
   v_business_id uuid;
   v_count_id uuid;
 begin
@@ -58,8 +59,15 @@ begin
     v_display_name := split_part(new.email, '@', 1);
   end if;
 
-  insert into public.businesses (slug, name)
-  values (public.generate_business_slug(), v_business_name)
+  -- Business type from the sign-up form (Should 26). Anything else is stored as empty ("other").
+  v_business_type := new.raw_user_meta_data ->> 'signup_business_type';
+  if v_business_type is null
+     or v_business_type not in ('grocery', 'nursery', 'bakery', 'hardware', 'other') then
+    v_business_type := null;
+  end if;
+
+  insert into public.businesses (slug, name, business_type)
+  values (public.generate_business_slug(), v_business_name, v_business_type)
   returning id into v_business_id;
 
   insert into public.profiles (id, business_id, username, display_name, role)

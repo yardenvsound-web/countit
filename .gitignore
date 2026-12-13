@@ -84,3 +84,9 @@ temp/
 # Internal price list: kept on this computer only
 docs/pricing.html
 docs/countit-pricing.pdf
+
+# Client onboarding files (client emails, product lists): kept on this computer only
+clients/
+
+# Local database backups (dev/backup.js): real customer data, never commit
+backups/

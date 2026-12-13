@@ -1325,3 +1325,169 @@ input[type="number"]::-webkit-outer-spin-button {
   padding-inline: var(--space-2);
   cursor: pointer;
 }
+
+/* ---------- Categories (Milestone 7) ---------- */
+/* Group titles inside the shared dropdown: secondary text, not selectable */
+.dropdown li.dropdown-group {
+  min-height: 32px;
+  padding: 12px var(--space-2) 2px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--gray);
+  cursor: default;
+}
+
+.dropdown li.dropdown-group:hover {
+  background: none;
+}
+
+/* Filter chips under the search: one line that scrolls sideways */
+.chip-row {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0 calc(-1 * var(--space-2)) var(--space-2);
+  padding: 2px var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chip-row::-webkit-scrollbar {
+  display: none;
+}
+
+.chip-row[hidden] {
+  display: none;
+}
+
+.chip {
+  flex: none;
+  min-height: 40px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--navy);
+  font-family: var(--font-body);
+  font-size: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: var(--white);
+  font-weight: 700;
+}
+
+.chip:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.chip-row--sub {
+  margin-top: calc(-1 * var(--space-1));
+}
+
+.chip-row--sub .chip {
+  min-height: 36px;
+  font-size: 15px;
+}
+
+.chip-row--sub .chip[aria-pressed="true"] {
+  background: var(--mist);
+  border-color: var(--teal);
+  color: var(--navy);
+}
+
+/* Categories card (admin) */
+.categories-card {
+  margin-bottom: var(--space-3);
+}
+
+.categories-card #add-category {
+  justify-self: start;
+  width: auto;
+}
+
+.category-group__title {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.category-group + .category-group {
+  margin-top: var(--space-2);
+}
+
+.category-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.category-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.category-row:last-child {
+  border-bottom: none;
+}
+
+.category-row__info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.category-row__name {
+  font-weight: 700;
+}
+
+.category-row__count {
+  color: var(--gray);
+}
+
+.category-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.category-row__actions .btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  padding: 0 8px;
+}
+
+.category-row__actions .btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.category-row--hidden .category-row__name {
+  color: var(--gray);
+}
+
+.categories-hidden summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  color: var(--navy);
+  cursor: pointer;
+}
+
+/* Phone: the action buttons go on their own line under the name */
+@media (max-width: 599px) {
+  .category-row__info {
+    flex-basis: 100%;
+  }
+}

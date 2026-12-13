@@ -6,6 +6,7 @@ import {
   fillProductFields, validateProduct, setFieldError, clearErrorsOnInput, parseQuantity, normalizeName, formatQuantity,
   readPrices, fillPrices, formatPrice,
 } from "./product-form.js";
+import { loadCategories, groupCategories } from "./categories.js";
 
 const ICON_LOCK =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
@@ -20,6 +21,8 @@ const state = {
   names: new Map(), // profile id -> display name
   prices: new Map(), // product id -> product_prices row (only rows RLS lets this user read)
   cards: new Map(), // product id -> <li>
+  categories: [], // categories table rows of the business (active and hidden)
+  filter: { group: null, category: null }, // chosen chip(s); both null = "all"
   openEditor: null, // product id whose quantity editor is open
 };
 
@@ -48,7 +51,7 @@ async function loadData() {
     return;
   }
 
-  const [products, items, profiles, prices] = await Promise.all([
+  const [products, items, profiles, prices, categories] = await Promise.all([
     supabase.from("products")
       .select("id, name, unit, category, subcategory, size_description, notes, barcode, is_blocked"),
     supabase.from("count_items")
@@ -57,6 +60,8 @@ async function loadData() {
     supabase.from("profiles").select("id, display_name"),
     // Employees get rows only when the owner turned on "employees see prices" (RLS decides)
     supabase.from("product_prices").select("product_id, purchase_price, sale_price"),
+    // Without the category list the page still works, just without the filter row
+    loadCategories().catch(() => []),
   ]);
 
   if (products.error || items.error || profiles.error || prices.error) {
@@ -69,6 +74,9 @@ async function loadData() {
   state.items = new Map(items.data.map((i) => [i.product_id, i]));
   state.names = new Map(profiles.data.map((p) => [p.id, p.display_name]));
   state.prices = new Map(prices.data.map((p) => [p.product_id, p]));
+  state.categories = categories;
+  restoreFilter();
+  renderFilter();
   renderList();
 }
 
@@ -539,32 +547,132 @@ function countChanged() {
   loadData();
 }
 
-// ---------- Search ----------
+// ---------- Search and category filter ----------
 
 function matches(product, query) {
-  return [product.name, product.subcategory, product.size_description, product.notes]
+  return [product.name, product.category, product.subcategory, product.size_description, product.notes]
     .some((field) => normalizeName(field).includes(query));
+}
+
+function activeGroups() {
+  return groupCategories(state.categories.filter((c) => c.is_active));
+}
+
+// Category names that pass the current filter; null = no filter ("all")
+function filterNames() {
+  const { group, category } = state.filter;
+  if (category) return new Set([category]);
+  if (group) {
+    const found = activeGroups().find((g) => g.name === group);
+    return new Set((found?.categories ?? []).map((c) => c.name));
+  }
+  return null;
+}
+
+function filterLabel() {
+  return state.filter.category || state.filter.group || "";
+}
+
+function filterKey() {
+  return `countit-filter-${state.session.business.id}`;
+}
+
+// Keeps the chosen filter when coming back from "add product"; drops it if it no longer exists
+function restoreFilter() {
+  let saved = state.filter;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(filterKey())) ?? saved;
+  } catch {
+    // ignore a broken saved value
+  }
+  const groups = activeGroups();
+  const group = groups.find((g) => g.name && g.name === saved.group);
+  const names = new Set(state.categories.filter((c) => c.is_active).map((c) => c.name));
+  if (saved.group && !group) saved = { group: null, category: null };
+  if (saved.category && !names.has(saved.category)) saved = { group: saved.group && group ? saved.group : null, category: null };
+  state.filter = { group: saved.group ?? null, category: saved.category ?? null };
+}
+
+function setFilter(group, category) {
+  state.filter = { group, category };
+  try {
+    sessionStorage.setItem(filterKey(), JSON.stringify(state.filter));
+  } catch {
+    // private mode: the filter just is not kept
+  }
+  renderFilter();
+  applySearch();
+}
+
+function chip(label, pressed, onClick) {
+  const button = text("button", "chip", label);
+  button.type = "button";
+  button.setAttribute("aria-pressed", String(pressed));
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+// Row 1: "all", the groups, then categories without a group. Row 2: the categories of the chosen group.
+function renderFilter() {
+  const row = $("category-filter");
+  const sub = $("category-subfilter");
+  const groups = activeGroups();
+  if (groups.length === 0) {
+    row.hidden = true;
+    sub.hidden = true;
+    return;
+  }
+  const { group, category } = state.filter;
+  const chips = [chip("הכל", !group && !category, () => setFilter(null, null))];
+  for (const g of groups.filter((g) => g.name)) {
+    chips.push(chip(g.name, group === g.name, () => setFilter(g.name, null)));
+  }
+  for (const c of groups.find((g) => !g.name)?.categories ?? []) {
+    chips.push(chip(c.name, !group && category === c.name, () => setFilter(null, c.name)));
+  }
+  row.replaceChildren(...chips);
+  row.hidden = false;
+
+  const chosen = group && groups.find((g) => g.name === group);
+  if (!chosen) {
+    sub.hidden = true;
+    sub.replaceChildren();
+    return;
+  }
+  sub.setAttribute("aria-label", `סינון בתוך ${group}`);
+  sub.replaceChildren(
+    chip(`כל ${group}`, !category, () => setFilter(group, null)),
+    ...chosen.categories.map((c) => chip(c.name, category === c.name, () => setFilter(group, c.name))),
+  );
+  sub.hidden = false;
+  row.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
 function applySearch() {
   const raw = $("search").value;
   const query = normalizeName(raw);
+  const names = filterNames();
   let visible = 0;
   for (const [id, card] of state.cards) {
-    const show = !query || matches(state.products.get(id), query);
+    const product = state.products.get(id);
+    const show = (!names || names.has(product.category)) && (!query || matches(product, query));
     card.hidden = !show;
     if (show) visible++;
   }
 
   const total = state.cards.size;
+  const label = filterLabel();
   const status = $("list-status");
   if (total === 0) status.textContent = "אין עדיין מוצרים בעסק.";
-  else if (query) status.textContent = visible ? `נמצאו ${visible} מוצרים` : "";
+  else if (query) status.textContent = visible ? `נמצאו ${visible} מוצרים${label ? ` ב${label}` : ""}` : "";
+  else if (names) status.textContent = visible ? `${visible} מוצרים ב${label}` : "";
   else status.textContent = `${total} מוצרים`;
 
+  const nothing = (query || names) && visible === 0;
   const empty = $("empty-state");
-  empty.hidden = !(query && visible === 0);
-  // When nothing matches, every "add product" link carries what was typed as the new name
+  empty.hidden = !nothing;
+  $("empty-title").textContent = names && !query ? `אין מוצרים ב${label}` : "לא נמצא מוצר";
+  // When nothing matches a search, every "add product" link carries what was typed as the new name
   const addHref = query && visible === 0
     ? `new-product.html?name=${encodeURIComponent(raw.trim())}`
     : "new-product.html";
@@ -664,7 +772,7 @@ async function openEditDialog(productId, opener) {
   fillProductFields(form, EDIT_PREFIX, product);
   fillPrices(form, EDIT_PREFIX, state.prices.get(productId));
   fillUnits(form.querySelector(`#${EDIT_PREFIX}-unit`), units, product.unit);
-  fillCategories(form.querySelector(`#${EDIT_PREFIX}-category`), [...state.products.values()]);
+  fillCategories(form.querySelector(`#${EDIT_PREFIX}-category`), [...state.products.values()], state.categories);
   for (const name of ["name", "unit", "purchase_price", "sale_price"]) setFieldError(form, EDIT_PREFIX, name, "");
   $("edit-error").textContent = "";
   $("edit-dialog").showModal();

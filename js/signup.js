@@ -2,6 +2,8 @@
 // handle_confirmed_signup trigger (db/signup.sql) once the email is confirmed.
 import { supabase, fetchSession, siteBaseUrl, loginUrl } from "./supabase.js";
 import { setFieldError, showFormMessage } from "./auth.js";
+import { setupDropdown } from "./product-form.js";
+import { loadBusinessTypes } from "./categories.js";
 
 const NO_NETWORK = "אין חיבור לאינטרנט. נסו שוב.";
 const TOO_MANY = "נשלחו יותר מדי מיילים. נסו שוב בעוד כמה דקות.";
@@ -37,6 +39,18 @@ export async function initSignupPage() {
   }
   document.body.classList.remove("is-loading");
 
+  // Business type (Should 26), optional: pick from the list only; the label is shown, the id is sent.
+  // Skipped (or the list did not load) = no type, which behaves like "other".
+  const typeInput = document.getElementById("business-type");
+  setupDropdown(typeInput, { editable: false });
+  let businessTypes = [];
+  try {
+    businessTypes = await loadBusinessTypes();
+    typeInput.dropdown.setOptions(businessTypes.map((t) => t.label));
+  } catch {
+    // Offline: the form still works without a business type
+  }
+
   let email = "";
 
   form.addEventListener("submit", async (event) => {
@@ -44,6 +58,7 @@ export async function initSignupPage() {
     showFormMessage(message, "");
 
     const businessName = document.getElementById("business-name").value.trim();
+    const businessType = businessTypes.find((t) => t.label === typeInput.value)?.id ?? null;
     const displayName = document.getElementById("display-name").value.trim();
     email = document.getElementById("email").value.trim().toLowerCase();
     const password = document.getElementById("password").value;
@@ -65,7 +80,11 @@ export async function initSignupPage() {
         email,
         password,
         options: {
-          data: { signup_business_name: businessName, signup_display_name: displayName },
+          data: {
+            signup_business_name: businessName,
+            signup_display_name: displayName,
+            ...(businessType ? { signup_business_type: businessType } : {}),
+          },
           emailRedirectTo: redirectUrl(),
         },
       });

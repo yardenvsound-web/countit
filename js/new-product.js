@@ -6,6 +6,7 @@ import {
   readProductFields, validateProduct, parseQuantity, normalizeName,
   clearErrorsOnInput, setupStepper, readPrices,
 } from "./product-form.js";
+import { loadCategories } from "./categories.js";
 
 const PREFIX = "new";
 const $ = (id) => document.getElementById(id);
@@ -22,9 +23,10 @@ export async function initNewProductPage(session) {
 
   // Existing products: for category suggestions and the duplicate-name warning
   let existing = [];
-  const [unitsResult, productsResult] = await Promise.allSettled([
+  const [unitsResult, productsResult, categoriesResult] = await Promise.allSettled([
     loadUnits(),
     supabase.from("products").select("id, name, unit, category"),
+    loadCategories(),
   ]);
   if (unitsResult.status === "fulfilled") {
     fillUnits($(`${PREFIX}-unit`), unitsResult.value);
@@ -33,7 +35,9 @@ export async function initNewProductPage(session) {
   }
   if (productsResult.status === "fulfilled" && !productsResult.value.error) {
     existing = productsResult.value.data;
-    fillCategories($(`${PREFIX}-category`), existing);
+    // Without the category list (offline), fall back to the categories used in products
+    const categories = categoriesResult.status === "fulfilled" ? categoriesResult.value : [];
+    fillCategories($(`${PREFIX}-category`), existing, categories);
   }
 
   let allowDuplicate = false;

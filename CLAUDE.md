@@ -57,5 +57,5 @@
 
 ## פקודות הרצה
 > Claude ממלא זאת ברגע שהאפליקציה יכולה לרוץ (בדרך כלל בסיום Milestone 1), ומעדכן אם משהו משתנה.
-- **הרצה (dev):** `python3 -m http.server 8000` מתיקיית הפרויקט, ואז לפתוח `http://localhost:8000` (בדפדפן הפנימי: `preview_start` עם התצורה `countit` ב-`.claude/launch.json`)
+- **הרצה (dev):** `python3 dev/server.py` מתיקיית הפרויקט (כמו `python3 -m http.server 8000`, אבל בלי שמירת עותקים ישנים בדפדפן), ואז לפתוח `http://localhost:8000` (בדפדפן הפנימי: `preview_start` עם התצורה `countit` ב-`.claude/launch.json`)
 - **בדיקות (test):** אין

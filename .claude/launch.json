@@ -5,9 +5,7 @@
       "name": "countit",
       "runtimeExecutable": "python3",
       "runtimeArgs": [
-        "-m",
-        "http.server",
-        "8000"
+        "dev/server.py"
       ],
       "port": 8000
     },
