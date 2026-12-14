@@ -1,5 +1,5 @@
 // Product list: load, search, quantity entry + save (with history and the
-// "already counted" alert), and the edit dialog.
+// "already counted" alert), the edit dialog, and live updates (Supabase Realtime, ADR-39).
 import { supabase, fetchAll } from "./supabase.js";
 import {
   ICON_WARNING, renderProductFields, loadUnits, fillUnits, fillCategories, readProductFields,
@@ -28,6 +28,23 @@ const state = {
   openEditor: null, // product id whose quantity editor is open
 };
 
+// Live updates (ADR-39): changes are collected and handled every 300 ms
+const live = {
+  queue: [], // Realtime changes not handled yet
+  timer: null,
+  down: false, // the channel lost its connection
+  hiddenAt: null, // when the page went to the background
+  loading: false, // a full reload is running
+  reloadAgain: false, // another reload was asked for while one was running
+  needsReload: false, // reload waits until the open editor / edit dialog closes
+  needsLayout: false, // list order / filter changed while an editor was open
+  dirty: new Set(), // product ids whose card waits for the open editor to close
+};
+const LIVE_DELAY = 300;
+const LIVE_MAX_BATCH = 200; // more changes at once (an import): one full reload instead
+const BACKGROUND_RELOAD = 30_000;
+const PRODUCT_COLUMNS = ["id", "name", "unit", "category", "subcategory", "size_description", "notes", "barcode", "is_blocked"];
+
 const $ = (id) => document.getElementById(id);
 
 export async function initProductsPage(session) {
@@ -42,11 +59,14 @@ export async function initProductsPage(session) {
     showPageError("המוצר נשמר, אבל המחירים לא. אפשר להוסיף אותם בעריכת המוצר.");
   }
   await loadData();
+  startLive();
 }
 
 // ---------- Loading ----------
 
-async function loadData() {
+// keepView: a reload in the background (reconnect, many changes) keeps the search,
+// the filter and how many cards are shown, and a failure keeps the list on screen.
+async function loadData({ keepView = false } = {}) {
   const { business } = state.session;
   if (!business.current_count_id) {
     showPageError("אין ספירה פעילה בעסק. פנו לבעל העסק.");
@@ -69,6 +89,10 @@ async function loadData() {
       loadCategories().catch(() => []),
     ]);
   } catch {
+    if (keepView) {
+      setConnection(false);
+      return;
+    }
     showPageError("אין חיבור לאינטרנט. נסו לרענן את הדף.");
     $("list-status").textContent = "";
     return;
@@ -78,10 +102,48 @@ async function loadData() {
   state.items = new Map(items.map((i) => [i.product_id, i]));
   state.names = new Map(profiles.map((p) => [p.id, p.display_name]));
   state.prices = new Map(prices.map((p) => [p.product_id, p]));
+  // A background reload that finished after the user opened an editor: try again when it closes
+  if (keepView && (state.openEditor || $("edit-dialog").open)) {
+    live.needsReload = true;
+    return;
+  }
   state.categories = categories;
   restoreFilter();
   renderFilter();
-  renderList();
+  live.dirty.clear();
+  if (keepView) {
+    state.cards.clear();
+    state.openEditor = null;
+    state.sorted = sortedProducts();
+    applySearch({ keepLimit: true });
+  } else {
+    renderList();
+  }
+}
+
+// Reloads everything in the background, but never under the user's fingers:
+// with a quantity editor or the edit dialog open, it waits until they close.
+async function reload() {
+  if (state.openEditor || $("edit-dialog").open) {
+    live.needsReload = true;
+    return;
+  }
+  if (live.loading) {
+    live.reloadAgain = true;
+    return;
+  }
+  live.loading = true;
+  try {
+    // An import or "start a new count" changes the current count: reload with the new one
+    if (await countIsNew()) return;
+    await loadData({ keepView: true });
+  } finally {
+    live.loading = false;
+  }
+  if (live.reloadAgain) {
+    live.reloadAgain = false;
+    reload();
+  }
 }
 
 function showPageError(text) {
@@ -309,7 +371,10 @@ function buildEditor(product, card) {
     hideAlert();
     form.hidden = true;
     setError("");
-    if (state.openEditor === product.id) state.openEditor = null;
+    if (state.openEditor === product.id) {
+      state.openEditor = null;
+      afterEditorClosed();
+    }
   }
   card.closeEditor = close;
 
@@ -367,10 +432,12 @@ function buildEditor(product, card) {
 
   // Saved: show the new quantity and move focus back to the card's quantity button
   function finish(row) {
-    state.items.set(product.id, row);
+    setItem(row);
     state.openEditor = null;
+    live.dirty.delete(product.id);
     rerenderCard(product.id);
     state.cards.get(product.id)?.querySelector(".qty-value")?.focus();
+    afterEditorClosed();
   }
 
   // Cancel in the alert: nothing is saved; the card shows the latest quantity
@@ -397,6 +464,13 @@ function buildEditor(product, card) {
       setError(MSG_OFFLINE);
     }
   }
+
+  // The owner blocked the product while the editor was open (live update)
+  card.blockEditor = () => {
+    hideAlert();
+    form.hidden = true;
+    if (state.openEditor === product.id) state.openEditor = null;
+  };
 
   form.querySelector("[data-cancel]").addEventListener("click", close);
   form.querySelector("[data-alert-cancel]").addEventListener("click", cancelAlert);
@@ -477,13 +551,24 @@ async function readItem(productId) {
     .eq("product_id", productId)
     .maybeSingle();
   if (error) throw error;
-  if (data && !state.names.has(data.last_counted_by)) {
-    // Counted by a user added after the page loaded
-    const { data: who } = await supabase.from("profiles")
-      .select("id, display_name").eq("id", data.last_counted_by).maybeSingle();
-    if (who) state.names.set(who.id, who.display_name);
-  }
+  if (data) await ensureName(data.last_counted_by);
   return data;
+}
+
+// Counted by a user added after the page loaded: read their name once
+async function ensureName(userId) {
+  if (!userId || state.names.has(userId)) return;
+  const { data: who } = await supabase.from("profiles")
+    .select("id, display_name").eq("id", userId).maybeSingle();
+  if (who) state.names.set(who.id, who.display_name);
+}
+
+// Keeps the newest row: a live update may arrive before or after our own save's answer
+function setItem(row) {
+  if (!row) return;
+  const current = state.items.get(row.product_id);
+  if (current && current.version > row.version) return;
+  state.items.set(row.product_id, row);
 }
 
 async function addHistory(productId, added, before, after) {
@@ -728,6 +813,7 @@ function setupEditDialog() {
   dialog.addEventListener("close", () => {
     editingId = null;
     returnFocusTo?.isConnected && returnFocusTo.focus();
+    afterEditorClosed();
   });
 
   form.addEventListener("submit", async (event) => {
@@ -806,4 +892,160 @@ async function openEditDialog(productId, opener) {
   $("edit-error").textContent = "";
   $("edit-dialog").showModal();
   form.querySelector(`#${EDIT_PREFIX}-name`).focus();
+}
+
+// ---------- Live updates (Supabase Realtime, ADR-39) ----------
+// One channel per business: quantities (count_items) and product details / blocking (products).
+// Realtime applies RLS, so a user only receives rows of their own business.
+
+function startLive() {
+  const { business } = state.session;
+  const filter = `business_id=eq.${business.id}`;
+  supabase.channel(`business-${business.id}`)
+    .on("postgres_changes", { event: "*", schema: "public", table: "count_items", filter }, queueChange)
+    .on("postgres_changes", { event: "*", schema: "public", table: "products", filter }, queueChange)
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        if (live.down) {
+          // Back after a disconnect: fill in whatever was missed
+          setConnection(true);
+          reload();
+        }
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        setConnection(false);
+      }
+    });
+
+  window.addEventListener("offline", () => setConnection(false));
+  window.addEventListener("online", () => {
+    setConnection(true);
+    reload();
+  });
+  // A phone in the background drops the connection without telling: reload when it comes back
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      live.hiddenAt = Date.now();
+    } else if (live.hiddenAt && Date.now() - live.hiddenAt > BACKGROUND_RELOAD) {
+      live.hiddenAt = null;
+      reload();
+    }
+  });
+}
+
+function setConnection(connected) {
+  live.down = !connected;
+  $("connection-status").hidden = connected;
+}
+
+function queueChange(change) {
+  live.queue.push(change);
+  if (!live.timer) live.timer = setTimeout(flushChanges, LIVE_DELAY);
+}
+
+async function flushChanges() {
+  const batch = live.queue;
+  live.queue = [];
+  live.timer = null;
+  if (batch.length === 0) return;
+
+  // An import sends thousands of changes: one full reload is lighter than thousands of cards
+  if (batch.length > LIVE_MAX_BATCH) {
+    await reload();
+    showListUpdated();
+    return;
+  }
+
+  const { business } = state.session;
+  let layout = false;
+  for (const change of batch) {
+    const row = change.new;
+    if (!row || !row.business_id) continue;
+    if (change.table === "count_items") {
+      if (row.count_id !== business.current_count_id) {
+        // Counting in another count: the owner probably started a new one
+        if (await countIsNew()) return;
+        continue;
+      }
+      await ensureName(row.last_counted_by);
+      setItem(row);
+      refreshCard(row.product_id);
+    } else if (change.table === "products") {
+      layout = applyProductChange(row) || layout;
+    }
+  }
+  if (layout) {
+    if (state.openEditor) live.needsLayout = true;
+    else applySearch({ keepLimit: true });
+  }
+}
+
+// True (and the page reloads with the new count) when the business's current count changed
+async function countIsNew() {
+  const { business } = state.session;
+  const { data } = await supabase.from("businesses").select("current_count_id").eq("id", business.id).maybeSingle();
+  if (!data?.current_count_id || data.current_count_id === business.current_count_id) return false;
+  business.current_count_id = data.current_count_id;
+  live.queue = [];
+  countChanged();
+  return true;
+}
+
+// A product was added, edited, blocked or unblocked. Returns true when the list
+// itself (order, search or filter matches) may have changed.
+function applyProductChange(row) {
+  const product = Object.fromEntries(PRODUCT_COLUMNS.map((key) => [key, row[key] ?? null]));
+  const previous = state.products.get(product.id);
+  state.products.set(product.id, product);
+
+  if (!previous) {
+    // A product someone else added: into the sorted list (it appears if it matches)
+    const index = state.sorted.findIndex((p) => p.name.localeCompare(product.name, "he") > 0);
+    state.sorted.splice(index === -1 ? state.sorted.length : index, 0, product);
+    return true;
+  }
+
+  const nowBlocked = product.is_blocked && !previous.is_blocked;
+  if (nowBlocked && (state.openEditor === product.id || editingId === product.id)) {
+    // Blocked under the user's fingers: close, and say why (PRD edge case)
+    state.cards.get(product.id)?.blockEditor?.();
+    if (editingId === product.id) $("edit-dialog").close();
+    live.dirty.delete(product.id);
+    rerenderCard(product.id);
+    const note = text("p", "form-error product-card__notice", "המוצר נחסם על ידי בעל העסק.");
+    note.setAttribute("role", "alert");
+    state.cards.get(product.id)?.append(note);
+  } else {
+    refreshCard(product.id);
+  }
+  return ["name", "category", "subcategory", "size_description", "notes", "barcode"]
+    .some((key) => previous[key] !== product[key]);
+}
+
+// Rebuild the card now, or after the quantity editor on it closes (keeps what was typed)
+function refreshCard(productId) {
+  if (state.openEditor === productId) live.dirty.add(productId);
+  else rerenderCard(productId);
+}
+
+// The quantity editor or the edit dialog closed: apply what waited for it
+function afterEditorClosed() {
+  if (state.openEditor || $("edit-dialog").open) return;
+  if (live.needsReload) {
+    live.needsReload = false;
+    live.dirty.clear();
+    live.needsLayout = false;
+    reload();
+    return;
+  }
+  for (const id of live.dirty) rerenderCard(id);
+  live.dirty.clear();
+  if (live.needsLayout) {
+    live.needsLayout = false;
+    applySearch({ keepLimit: true });
+  }
+}
+
+function showListUpdated() {
+  const status = $("list-status");
+  if (status.textContent && !status.textContent.includes("הרשימה עודכנה")) status.textContent += " · הרשימה עודכנה";
 }

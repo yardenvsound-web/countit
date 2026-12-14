@@ -1562,3 +1562,158 @@ input[type="number"]::-webkit-outer-spin-button {
 .import-dialog [hidden] {
   display: none;
 }
+
+/* ---------- Live updates (Milestone 9): connection line, blocked-while-open note ---------- */
+.connection-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  background: var(--amber-light);
+  border: 1px solid var(--amber);
+  border-radius: var(--radius-button);
+  color: var(--navy);
+  font-size: 0.9rem;
+}
+
+.connection-status[hidden] {
+  display: none;
+}
+
+.connection-status .icon {
+  color: var(--amber);
+  flex-shrink: 0;
+}
+
+.product-card__notice {
+  margin: var(--space-1) 0 0;
+}
+
+/* ---------- Summary table (Milestone 9): five Mist tiles, 2 per row on phones ---------- */
+.action-button--summary {
+  background: var(--mist);
+  border: 1px solid var(--border);
+}
+
+.action-button--summary .icon {
+  color: var(--teal);
+}
+
+.summary-table {
+  margin-bottom: var(--space-3);
+}
+
+.summary-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.summary-tiles[hidden] {
+  display: none;
+}
+
+/* The fifth tile takes the whole row on phones */
+.summary-tile:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 900px) {
+  .summary-tiles {
+    grid-template-columns: repeat(5, 1fr);
+  }
+
+  .summary-tile:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+
+.summary-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.summary-tile__text {
+  font-size: 20px;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+
+/* "No data": plain text, not a big Teal number (DESIGN) */
+.summary-tile__none {
+  font-family: var(--font-heading);
+  font-weight: 500;
+  font-size: 18px;
+  line-height: 40px;
+  color: var(--navy);
+}
+
+.summary-tile__list summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--teal);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.summary-tile__list ul {
+  margin: 0 0 var(--space-1);
+  padding-inline-start: var(--space-2);
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.summary-tile__list li {
+  padding: 2px 0;
+}
+
+/* ---------- Manage and block products (Milestone 9) ---------- */
+.blocking-card {
+  margin-bottom: var(--space-3);
+}
+
+.block-rows {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.block-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  background: var(--white);
+}
+
+.block-row--blocked {
+  background: #eef1f4;
+}
+
+.block-row__info {
+  display: grid;
+  min-width: 0;
+}
+
+.block-row__name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.block-switch .icon {
+  flex-shrink: 0;
+}
+
+/* Blocked = the switch is "on", in Navy rather than the Success green of other switches */
+.block-switch[aria-checked="true"] .switch__track {
+  background: var(--navy);
+}

@@ -1,9 +1,10 @@
 // Business admin screen (owner only): welcome card after self sign-up, "start a new count",
 // employees (add / delete / change password / count updates) and the "employees see prices" switch.
-// Business name, Excel import / template / export (Milestone 8). Blocking and the summary table: Milestone 9.
+// Business name, Excel import / template / export (Milestone 8). Blocking and the summary table (Milestone 9).
 import { supabase, siteBaseUrl } from "./supabase.js";
 import { API_BASE_URL } from "./config.js";
-import { countUpdatesByUser, loadStockExtremes, loadCountByPerson } from "./summary.js";
+import { countUpdatesByUser, loadStockExtremes, loadCountByPerson, loadSummary } from "./summary.js";
+import { initBlocking } from "./admin-blocking.js";
 import { formatQuantity } from "./product-form.js";
 import { initCategories } from "./admin-categories.js";
 import { initImport } from "./import.js";
@@ -604,6 +605,103 @@ function initStockChart({ business }) {
   load();
 }
 
+// ---------- Summary table (Should 17, ADR-40): five figures on demand ----------
+const SUMMARY_LIST_MAX = 50;
+function initSummaryTable({ business }) {
+  const button = $("make-summary");
+  const label = button.lastChild; // the text node after the icon
+  const tiles = $("summary-tiles");
+
+  function tile(figure) {
+    const box = document.createElement("div");
+    box.className = "stat-tile summary-tile";
+    const title = document.createElement("p");
+    title.className = "stat-tile__label";
+    title.textContent = figure.label;
+    const value = document.createElement("p");
+    if (figure.value === null) {
+      value.className = "summary-tile__none";
+      value.textContent = "אין נתונים";
+    } else if (typeof figure.value === "number") {
+      value.className = "stat-tile__value";
+      const number = document.createElement("bdi");
+      number.className = "number";
+      number.dir = "ltr";
+      number.textContent = figure.value.toLocaleString("he-IL");
+      value.append(number);
+    } else {
+      value.className = "stat-tile__value summary-tile__text";
+      value.textContent = figure.value;
+    }
+    const caption = document.createElement("p");
+    caption.className = "caption";
+    caption.textContent = figure.caption;
+    box.append(title, value, caption);
+
+    if (figure.items?.length) {
+      const details = document.createElement("details");
+      details.className = "summary-tile__list";
+      const summary = document.createElement("summary");
+      summary.textContent = "הצג מוצרים";
+      const list = document.createElement("ul");
+      for (const item of figure.items.slice(0, SUMMARY_LIST_MAX)) {
+        const li = document.createElement("li");
+        li.textContent = item.name;
+        if (item.detail) {
+          const detail = document.createElement("span");
+          detail.className = "caption";
+          detail.textContent = ` ${item.detail}`;
+          li.append(detail);
+        }
+        list.append(li);
+      }
+      details.append(summary, list);
+      if (figure.items.length > SUMMARY_LIST_MAX) {
+        const more = document.createElement("p");
+        more.className = "caption";
+        more.textContent = `ועוד ${(figure.items.length - SUMMARY_LIST_MAX).toLocaleString("he-IL")}`;
+        details.append(more);
+      }
+      box.append(details);
+    }
+    return box;
+  }
+
+  function reset() {
+    tiles.hidden = true;
+    tiles.replaceChildren();
+    $("summary-time").hidden = true;
+    $("summary-intro").hidden = false;
+    $("summary-error").textContent = "";
+  }
+
+  button.addEventListener("click", async () => {
+    $("summary-error").textContent = "";
+    button.disabled = true;
+    label.textContent = " מחשבים...";
+    let figures;
+    try {
+      figures = await loadSummary(business);
+    } catch {
+      $("summary-error").textContent = "הסיכום לא הופק. בדקו את החיבור ונסו שוב.";
+      return;
+    } finally {
+      button.disabled = false;
+      label.textContent = " הפק סיכום ספירה";
+    }
+    tiles.replaceChildren(...figures.map(tile));
+    tiles.hidden = false;
+    $("summary-intro").hidden = true;
+    const time = $("summary-time");
+    time.textContent = `הופק ב-${new Date().toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}`;
+    time.hidden = false;
+    $("summary-table").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  // A new count makes the table belong to the previous count
+  document.addEventListener("countit:new-count", reset);
+}
+
 // "Upload logo" button in business settings: a label for the top bar's file input
 function initLogoRow(session) {
   const button = $("logo-row-button");
@@ -664,6 +762,8 @@ export function initAdminPage(session) {
   initEmployees(session);
   initPricesSwitch(session);
   initCategories(session);
+  initSummaryTable(session);
+  initBlocking(session);
   initCountSummary(session);
   initStockChart(session);
   initImport(session);

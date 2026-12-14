@@ -28,14 +28,32 @@
       <p class="text-small">הצעד הבא: הוסף עובדים ומוצרים</p>
     </section>
 
-    <!-- Count actions. "Count summary" joins in Milestone 9. -->
+    <!-- Count actions: the summary table (Milestone 9) and "start a new count" -->
     <section class="admin-actions" aria-label="פעולות ספירה">
+      <button type="button" class="btn action-button action-button--summary" id="make-summary">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/></svg>
+        הפק סיכום ספירה
+      </button>
       <button type="button" class="btn action-button action-button--warning" id="new-count">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
           aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>
         התחל ספירה מחדש
       </button>
       <p class="success-note" id="new-count-note" role="status" hidden></p>
+    </section>
+
+    <!-- Summary table (Should 17, ADR-40): five figures computed in the browser on demand -->
+    <section class="card admin-section summary-table" id="summary-table" aria-labelledby="summary-table-title">
+      <h2 id="summary-table-title" class="section-title">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/></svg>
+        טבלת סיכום
+      </h2>
+      <p class="text-small" id="summary-intro">לחצו על "הפק סיכום ספירה" כדי לראות מה קרה בספירה.</p>
+      <p class="form-error" id="summary-error" role="alert"></p>
+      <div class="summary-tiles" id="summary-tiles" hidden></div>
+      <p class="caption" id="summary-time" hidden></p>
     </section>
 
     <div class="admin-grid">
@@ -127,6 +145,24 @@
       </details>
     </section>
 
+    <!-- Manage and block products (Should 14, ADR-41): blocked products, or search results -->
+    <section class="card admin-section blocking-card" aria-labelledby="blocking-title">
+      <h2 id="blocking-title" class="section-title">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        ניהול וחסימת מוצרים
+      </h2>
+      <p class="caption">מוצר חסום מופיע אצל העובדים עם מנעול, ואי אפשר לספור או לערוך אותו.</p>
+      <div class="search">
+        <label for="block-search" class="visually-hidden">חיפוש מוצר לחסימה</label>
+        <svg class="icon search__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <input id="block-search" type="search" placeholder="חפש מוצר לפי שם או ברקוד..." autocomplete="off">
+      </div>
+      <p class="form-error" id="block-error" role="alert"></p>
+      <p class="text-small" id="block-status" role="status">טוען מוצרים...</p>
+      <ul class="block-rows" id="block-list" aria-label="מוצרים"></ul>
+    </section>
+
     <!-- Current count summary: products counted out of all, and how much each person counted -->
     <section class="card admin-section count-summary" aria-labelledby="count-summary-title">
       <h2 id="count-summary-title" class="section-title">
@@ -198,8 +234,6 @@
       </p>
     </section>
 
-    <!-- Blocking and the summary table are built in Milestone 9. -->
-    <p class="text-small">חסימת מוצרים וטבלת סיכום ייבנו בשלב הבא.</p>
   </main>
 
   <nav class="bottom-nav" aria-label="ניווט תחתון">
