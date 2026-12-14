@@ -82,3 +82,24 @@ export async function loadSession({ ownerOnly = false } = {}) {
   document.body.classList.remove("is-loading");
   return result;
 }
+
+// Reads all rows of a table, 1000 at a time (Supabase returns at most 1000 per request).
+// After a full first page, the next pages are read a few at a time in parallel, so a
+// business with ~21,000 products loads in a few round trips instead of 21 (ADR-37).
+export async function fetchAll(query, orderColumn = "id") {
+  const PAGE = 1000;
+  const PARALLEL = 6;
+  const page = (from) => query().order(orderColumn).range(from, from + PAGE - 1);
+  const first = await page(0);
+  if (first.error) throw first.error;
+  const rows = [...first.data];
+  if (first.data.length < PAGE) return rows;
+  for (let start = PAGE; ; start += PAGE * PARALLEL) {
+    const pages = await Promise.all(Array.from({ length: PARALLEL }, (_, i) => page(start + i * PAGE)));
+    for (const { data, error } of pages) {
+      if (error) throw error;
+      rows.push(...data);
+    }
+    if (pages.some(({ data }) => data.length < PAGE)) return rows;
+  }
+}

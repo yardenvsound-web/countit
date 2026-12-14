@@ -1,11 +1,14 @@
 // Business admin screen (owner only): welcome card after self sign-up, "start a new count",
 // employees (add / delete / change password / count updates) and the "employees see prices" switch.
-// Blocking, summary, name and import come in Milestones 8-9.
+// Business name, Excel import / template / export (Milestone 8). Blocking and the summary table: Milestone 9.
 import { supabase, siteBaseUrl } from "./supabase.js";
 import { API_BASE_URL } from "./config.js";
 import { countUpdatesByUser, loadStockExtremes, loadCountByPerson } from "./summary.js";
 import { formatQuantity } from "./product-form.js";
 import { initCategories } from "./admin-categories.js";
+import { initImport } from "./import.js";
+import { initExport } from "./export.js";
+import { toast } from "./logo.js";
 
 const ICON_CHECK =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
@@ -609,8 +612,53 @@ function initLogoRow(session) {
   document.addEventListener("countit:logo-saved", () => setText(true));
 }
 
+// ---------- Business name (Should 18) ----------
+const MAX_NAME = 60;
+function initBusinessName({ business }) {
+  const form = $("name-form");
+  const input = $("business-name");
+  const errorBox = $("business-name-error");
+  const saveButton = $("business-name-save");
+  input.value = business.name;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const name = input.value.trim().replace(/\s+/g, " ");
+    errorBox.textContent = "";
+    input.classList.remove("is-invalid");
+    input.removeAttribute("aria-invalid");
+    if (!name || name.length > MAX_NAME) {
+      errorBox.textContent = !name ? "נא למלא את שם העסק" : `עד ${MAX_NAME} תווים`;
+      input.classList.add("is-invalid");
+      input.setAttribute("aria-invalid", "true");
+      input.focus();
+      return;
+    }
+    if (name === business.name) {
+      input.value = name;
+      return toast("שם העסק נשמר");
+    }
+    saveButton.disabled = true;
+    const { data, error } = await supabase.from("businesses")
+      .update({ name })
+      .eq("id", business.id)
+      .select("name");
+    saveButton.disabled = false;
+    if (error || !data?.length) {
+      errorBox.textContent = "השם לא נשמר. בדקו את החיבור ונסו שוב.";
+      return;
+    }
+    business.name = name;
+    input.value = name;
+    const title = document.querySelector(".topbar__title");
+    if (title) title.textContent = `ניהול העסק - ${name}`;
+    toast("שם העסק נשמר");
+  });
+}
+
 export function initAdminPage(session) {
   initWelcomeCard(session);
+  initBusinessName(session);
   initLogoRow(session);
   initNewCount(session);
   initEmployees(session);
@@ -618,4 +666,6 @@ export function initAdminPage(session) {
   initCategories(session);
   initCountSummary(session);
   initStockChart(session);
+  initImport(session);
+  initExport(session);
 }

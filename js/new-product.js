@@ -1,6 +1,6 @@
 // New product form: validation, "name already exists" warning, and saving.
 // A product created with a quantity is also its first count (spec/ARCHITECTURE.md assumption 4).
-import { supabase } from "./supabase.js";
+import { supabase, fetchAll } from "./supabase.js";
 import {
   ICON_WARNING, renderProductFields, loadUnits, fillUnits, fillCategories,
   readProductFields, validateProduct, parseQuantity, normalizeName,
@@ -25,7 +25,7 @@ export async function initNewProductPage(session) {
   let existing = [];
   const [unitsResult, productsResult, categoriesResult] = await Promise.allSettled([
     loadUnits(),
-    supabase.from("products").select("id, name, unit, category"),
+    fetchAll(() => supabase.from("products").select("id, name, unit, category")),
     loadCategories(),
   ]);
   if (unitsResult.status === "fulfilled") {
@@ -33,8 +33,8 @@ export async function initNewProductPage(session) {
   } else {
     $("form-error").textContent = "אין חיבור לאינטרנט. נסו לרענן את הדף.";
   }
-  if (productsResult.status === "fulfilled" && !productsResult.value.error) {
-    existing = productsResult.value.data;
+  if (productsResult.status === "fulfilled") {
+    existing = productsResult.value;
     // Without the category list (offline), fall back to the categories used in products
     const categories = categoriesResult.status === "fulfilled" ? categoriesResult.value : [];
     fillCategories($(`${PREFIX}-category`), existing, categories);

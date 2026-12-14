@@ -1,5 +1,5 @@
 -- Countit row level security (see spec/ARCHITECTURE.md section 3).
--- Run after schema.sql.
+-- Run after schema.sql. Then run categories.sql and performance.sql (ADR-38).
 
 -- ---------- Helper functions ----------
 -- SECURITY DEFINER so they can read profiles/businesses without recursive RLS checks.

@@ -1,6 +1,6 @@
 // Product list: load, search, quantity entry + save (with history and the
 // "already counted" alert), and the edit dialog.
-import { supabase } from "./supabase.js";
+import { supabase, fetchAll } from "./supabase.js";
 import {
   ICON_WARNING, renderProductFields, loadUnits, fillUnits, fillCategories, readProductFields,
   fillProductFields, validateProduct, setFieldError, clearErrorsOnInput, parseQuantity, normalizeName, formatQuantity,
@@ -20,7 +20,9 @@ const state = {
   items: new Map(), // product id -> count_items row of the current count
   names: new Map(), // profile id -> display name
   prices: new Map(), // product id -> product_prices row (only rows RLS lets this user read)
-  cards: new Map(), // product id -> <li>
+  cards: new Map(), // product id -> <li>, built only when first shown (large businesses, ADR-37)
+  sorted: [], // products sorted by name
+  limit: 0, // how many matching cards the list shows now
   categories: [], // categories table rows of the business (active and hidden)
   filter: { group: null, category: null }, // chosen chip(s); both null = "all"
   openEditor: null, // product id whose quantity editor is open
@@ -30,7 +32,7 @@ const $ = (id) => document.getElementById(id);
 
 export async function initProductsPage(session) {
   state.session = session;
-  $("search").addEventListener("input", applySearch);
+  $("search").addEventListener("input", () => applySearch());
 
   const query = new URLSearchParams(location.search).get("q");
   if (query) $("search").value = query;
@@ -51,29 +53,31 @@ async function loadData() {
     return;
   }
 
-  const [products, items, profiles, prices, categories] = await Promise.all([
-    supabase.from("products")
-      .select("id, name, unit, category, subcategory, size_description, notes, barcode, is_blocked"),
-    supabase.from("count_items")
-      .select("product_id, quantity, version, last_counted_by, updated_at")
-      .eq("count_id", business.current_count_id),
-    supabase.from("profiles").select("id, display_name"),
-    // Employees get rows only when the owner turned on "employees see prices" (RLS decides)
-    supabase.from("product_prices").select("product_id, purchase_price, sale_price"),
-    // Without the category list the page still works, just without the filter row
-    loadCategories().catch(() => []),
-  ]);
-
-  if (products.error || items.error || profiles.error || prices.error) {
+  // Page by page: Supabase returns at most 1000 rows per request
+  let products, items, profiles, prices, categories;
+  try {
+    [products, items, profiles, prices, categories] = await Promise.all([
+      fetchAll(() => supabase.from("products")
+        .select("id, name, unit, category, subcategory, size_description, notes, barcode, is_blocked")),
+      fetchAll(() => supabase.from("count_items")
+        .select("product_id, quantity, version, last_counted_by, updated_at")
+        .eq("count_id", business.current_count_id), "product_id"),
+      fetchAll(() => supabase.from("profiles").select("id, display_name")),
+      // Employees get rows only when the owner turned on "employees see prices" (RLS decides)
+      fetchAll(() => supabase.from("product_prices").select("product_id, purchase_price, sale_price"), "product_id"),
+      // Without the category list the page still works, just without the filter row
+      loadCategories().catch(() => []),
+    ]);
+  } catch {
     showPageError("אין חיבור לאינטרנט. נסו לרענן את הדף.");
     $("list-status").textContent = "";
     return;
   }
 
-  state.products = new Map(products.data.map((p) => [p.id, p]));
-  state.items = new Map(items.data.map((i) => [i.product_id, i]));
-  state.names = new Map(profiles.data.map((p) => [p.id, p.display_name]));
-  state.prices = new Map(prices.data.map((p) => [p.product_id, p]));
+  state.products = new Map(products.map((p) => [p.id, p]));
+  state.items = new Map(items.map((i) => [i.product_id, i]));
+  state.names = new Map(profiles.map((p) => [p.id, p.display_name]));
+  state.prices = new Map(prices.map((p) => [p.product_id, p]));
   state.categories = categories;
   restoreFilter();
   renderFilter();
@@ -90,16 +94,38 @@ function sortedProducts() {
   return [...state.products.values()].sort((a, b) => a.name.localeCompare(b.name, "he"));
 }
 
+// How many cards are shown at first and added by "show more". A supermarket has ~21,000
+// products, and a card for each one makes the phone slow (ADR-37).
+const PAGE_SIZE = 150;
+
 function renderList() {
-  const list = $("product-list");
   state.cards.clear();
   state.openEditor = null;
-  list.replaceChildren(...sortedProducts().map((product) => {
-    const card = buildCard(product);
-    state.cards.set(product.id, card);
-    return card;
-  }));
+  state.sorted = sortedProducts();
+  state.limit = PAGE_SIZE;
   applySearch();
+}
+
+function cardFor(product) {
+  let card = state.cards.get(product.id);
+  if (!card) {
+    card = buildCard(product);
+    state.cards.set(product.id, card);
+  }
+  return card;
+}
+
+function moreButton(remaining) {
+  const item = document.createElement("li");
+  item.className = "list-more";
+  const button = text("button", "btn btn-secondary", `הצג עוד מוצרים (עוד ${remaining.toLocaleString("he-IL")})`);
+  button.type = "button";
+  button.addEventListener("click", () => {
+    state.limit += PAGE_SIZE;
+    applySearch({ keepLimit: true });
+  });
+  item.append(button);
+  return item;
 }
 
 function rerenderCard(productId) {
@@ -550,7 +576,7 @@ function countChanged() {
 // ---------- Search and category filter ----------
 
 function matches(product, query) {
-  return [product.name, product.category, product.subcategory, product.size_description, product.notes]
+  return [product.name, product.category, product.subcategory, product.size_description, product.notes, product.barcode]
     .some((field) => normalizeName(field).includes(query));
 }
 
@@ -648,19 +674,22 @@ function renderFilter() {
   row.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
-function applySearch() {
+// Shows the first matching cards (state.limit) and a "show more" button for the rest.
+// A new search or filter starts again from the first page.
+function applySearch({ keepLimit = false } = {}) {
+  if (!keepLimit) state.limit = PAGE_SIZE;
   const raw = $("search").value;
   const query = normalizeName(raw);
   const names = filterNames();
-  let visible = 0;
-  for (const [id, card] of state.cards) {
-    const product = state.products.get(id);
-    const show = (!names || names.has(product.category)) && (!query || matches(product, query));
-    card.hidden = !show;
-    if (show) visible++;
-  }
+  // Latest data of each product (an edit replaces the object in state.products)
+  const matching = state.sorted.map((p) => state.products.get(p.id)).filter((product) =>
+    product && (!names || names.has(product.category)) && (!query || matches(product, query)));
+  const visible = matching.length;
+  const shown = matching.slice(0, state.limit).map(cardFor);
+  if (visible > shown.length) shown.push(moreButton(visible - shown.length));
+  $("product-list").replaceChildren(...shown);
 
-  const total = state.cards.size;
+  const total = state.products.size;
   const label = filterLabel();
   const status = $("list-status");
   if (total === 0) status.textContent = "אין עדיין מוצרים בעסק.";

@@ -519,6 +519,13 @@ a.btn {
   padding: 12px var(--space-2);
 }
 
+/* "Show more products" under the first page of cards (large businesses) */
+.list-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-1) 0 var(--space-2);
+}
+
 .product-card p {
   margin: 0;
 }
@@ -1490,4 +1497,68 @@ input[type="number"]::-webkit-outer-spin-button {
   .category-row__info {
     flex-basis: 100%;
   }
+}
+
+/* ---------- Business name, Excel import / export (Milestone 8) ---------- */
+.name-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.name-row .field {
+  flex: 1;
+  margin: 0;
+}
+
+.name-row .btn {
+  flex: none;
+  width: auto;
+  min-height: 48px;
+  padding-inline: var(--space-2);
+  /* level with the input: label (24px) + field gap (4px) */
+  margin-top: 28px;
+}
+
+
+.excel-card__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.excel-card__buttons .btn {
+  flex: 1 1 200px;
+  /* the import "button" is a <label>; center its text like the real buttons */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.excel-card__buttons .btn.is-loading {
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.stat-tiles--import {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.import-list__title {
+  font-size: 16px;
+  margin: var(--space-2) 0 var(--space-1);
+}
+
+.import-list {
+  margin: 0;
+  padding-inline-start: var(--space-3);
+  max-height: 180px;
+  overflow-y: auto;
+  font-size: 14px;
+}
+
+.import-dialog .form > [hidden],
+.import-dialog [hidden] {
+  display: none;
 }

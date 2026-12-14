@@ -1,7 +1,7 @@
 // "Categories" card on the business admin screen (owner only, Milestone 7, ADR-30):
 // the ready-made list on the first visit, the grouped list, add / rename / change group,
 // move up and down inside a group, hide and restore. Categories are never deleted.
-import { supabase } from "./supabase.js";
+import { supabase, fetchAll } from "./supabase.js";
 import { loadCategories, groupCategories, seedDefaultCategories } from "./categories.js";
 import { setupDropdown } from "./product-form.js";
 import { toast } from "./logo.js";
@@ -55,12 +55,11 @@ export function initCategories({ business }) {
       if (seed) await seedDefaultCategories(business);
       const [rows, products] = await Promise.all([
         loadCategories(),
-        supabase.from("products").select("category"),
+        fetchAll(() => supabase.from("products").select("category")),
       ]);
-      if (products.error) throw products.error;
       categories = rows;
       productCounts = new Map();
-      for (const { category } of products.data) {
+      for (const { category } of products) {
         if (category) productCounts.set(category, (productCounts.get(category) ?? 0) + 1);
       }
       render();
@@ -256,5 +255,7 @@ export function initCategories({ business }) {
   });
 
   // First visit: the ready-made list for the business type, if the business has no categories yet
+  // Excel import may add categories (js/import.js)
+  document.addEventListener("countit:categories-changed", () => load());
   load({ seed: true });
 }

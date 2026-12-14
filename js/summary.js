@@ -3,7 +3,7 @@
 // (spec/ARCHITECTURE.md assumption 8). The summary table joins in Milestone 9.
 // Also: the current-count summary (products counted out of all, and per person).
 // Also: the stock chart (most / least quantity in the current count, ADR-26).
-import { supabase } from "./supabase.js";
+import { supabase, fetchAll } from "./supabase.js";
 
 // All history rows (who counted which product) of the given count, page by page
 async function fetchEntries(countId) {
@@ -75,9 +75,8 @@ export function stockExtremes(products, items, size = 5) {
 // Loads what the stock chart needs for the given count
 export async function loadStockExtremes(countId) {
   const [products, items] = await Promise.all([
-    supabase.from("products").select("id, name, unit"),
-    supabase.from("count_items").select("product_id, quantity").eq("count_id", countId),
+    fetchAll(() => supabase.from("products").select("id, name, unit")),
+    fetchAll(() => supabase.from("count_items").select("product_id, quantity").eq("count_id", countId), "product_id"),
   ]);
-  if (products.error || items.error) throw products.error || items.error;
-  return stockExtremes(new Map(products.data.map((p) => [p.id, p])), items.data);
+  return stockExtremes(new Map(products.map((p) => [p.id, p])), items);
 }

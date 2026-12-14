@@ -75,9 +75,18 @@
         <p class="caption">עדכוני ספירה = כמה פעמים העובד עדכן כמות בספירה הנוכחית.</p>
       </section>
 
-      <!-- Business settings. Business name joins in Milestone 8; the logo is set from the top bar. -->
+      <!-- Business settings: name, "employees see prices", logo (also set from the top bar) -->
       <section class="card admin-section" aria-labelledby="settings-title">
         <h2 id="settings-title" class="section-title">הגדרות העסק</h2>
+        <form class="name-row" id="name-form" novalidate>
+          <div class="field">
+            <label for="business-name">שם העסק</label>
+            <input id="business-name" type="text" maxlength="60" required autocomplete="organization"
+              aria-describedby="business-name-error">
+            <p class="field-error" id="business-name-error" role="alert"></p>
+          </div>
+          <button type="submit" class="btn btn-secondary" id="business-name-save">שמירה</button>
+        </form>
         <div class="switch-row">
           <span id="prices-switch-label">עובדים רואים מחירים</span>
           <button type="button" class="switch" id="prices-switch" role="switch" aria-checked="false"
@@ -167,8 +176,30 @@
       <p class="caption" id="stock-uncounted" hidden></p>
     </section>
 
-    <!-- Blocking, summary, business name and import are built in Milestones 8-9. -->
-    <p class="text-small">חסימת מוצרים, סיכום ספירה, שם העסק וייבוא ייבנו בשלבים הבאים.</p>
+    <!-- Import / template / export (Milestone 8). Read and built in the browser only. -->
+    <section class="card admin-section excel-card" aria-labelledby="excel-title">
+      <h2 id="excel-title" class="section-title">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>
+        ייבוא וייצוא
+      </h2>
+      <div class="excel-card__buttons">
+        <!-- A label opens the file picker natively on phones -->
+        <label class="btn btn-secondary" for="import-input" id="import-button">ייבוא מוצרים מקובץ Excel</label>
+        <input type="file" id="import-input" class="visually-hidden"
+          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
+        <button type="button" class="btn btn-secondary" id="template-button">הורדת תבנית ייבוא</button>
+        <button type="button" class="btn btn-secondary" id="export-button">ייצוא ספירה ל-Excel</button>
+      </div>
+      <p class="form-error" id="excel-error" role="alert"></p>
+      <p class="caption">
+        בייבוא נקראות העמודות: שם מוצר (חובה), קטגוריה, יחידת מידה, אזור / תת-קטגוריה, גודל / תיאור,
+        מחיר קנייה, מחיר מכירה, כמות והערות. עמודות אחרות לא נקראות.
+      </p>
+    </section>
+
+    <!-- Blocking and the summary table are built in Milestone 9. -->
+    <p class="text-small">חסימת מוצרים וטבלת סיכום ייבנו בשלב הבא.</p>
   </main>
 
   <nav class="bottom-nav" aria-label="ניווט תחתון">
@@ -279,6 +310,64 @@
       </div>
     </div>
   </dialog>
+  <dialog class="dialog import-dialog" id="import-dialog" aria-labelledby="import-title">
+    <div class="form">
+      <h2 id="import-title">תצוגה מקדימה</h2>
+      <div id="import-preview">
+        <div class="stat-tiles stat-tiles--import">
+          <div class="stat-tile">
+            <p class="stat-tile__label">מוצרים חדשים</p>
+            <p class="stat-tile__value"><bdi class="number" dir="ltr" id="import-new"></bdi></p>
+          </div>
+          <div class="stat-tile">
+            <p class="stat-tile__label">קיימים כבר</p>
+            <p class="stat-tile__value"><bdi class="number" dir="ltr" id="import-existing"></bdi></p>
+          </div>
+          <div class="stat-tile">
+            <p class="stat-tile__label">שורות שידלגו</p>
+            <p class="stat-tile__value"><bdi class="number" dir="ltr" id="import-skipped"></bdi></p>
+          </div>
+          <div class="stat-tile" id="import-categories-tile">
+            <p class="stat-tile__label">קטגוריות חדשות</p>
+            <p class="stat-tile__value"><bdi class="number" dir="ltr" id="import-categories"></bdi></p>
+          </div>
+        </div>
+        <div id="import-skipped-box">
+          <h3 class="import-list__title">שורות שידלגו</h3>
+          <ul class="import-list" id="import-skipped-list"></ul>
+        </div>
+        <div id="import-categories-box">
+          <h3 class="import-list__title">קטגוריות חדשות</h3>
+          <ul class="import-list" id="import-categories-list"></ul>
+          <p class="caption">ייווצרו בלי קבוצה. אפשר לשייך אותן לקבוצה בכרטיס הקטגוריות.</p>
+        </div>
+        <p class="caption">הייבוא פותח ספירה חדשה בשם "ייבוא" עם הכמויות מהקובץ. הספירה הנוכחית נשמרת כספירה קודמת.</p>
+      </div>
+      <p class="success-note" id="import-done" role="status" hidden></p>
+      <p class="form-error" id="import-error" role="alert"></p>
+      <div class="button-row">
+        <button type="button" class="btn btn-primary" id="import-confirm">ייבא</button>
+        <button type="button" class="btn btn-secondary" id="import-cancel">ביטול</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="export-dialog" aria-labelledby="export-title">
+    <form class="form" id="export-form" novalidate>
+      <h2 id="export-title">ייצוא ספירה ל-Excel</h2>
+      <div class="field">
+        <label for="export-count">איזו ספירה?</label>
+        <select id="export-count"></select>
+      </div>
+      <p class="caption">כל המוצרים נכנסים לקובץ, גם כאלה שלא נספרו. בגיליון השני סיכום לפי קבוצה.</p>
+      <p class="form-error" id="export-error" role="alert"></p>
+      <div class="button-row">
+        <button type="submit" class="btn btn-primary" id="export-confirm">הורדה</button>
+        <button type="button" class="btn btn-secondary" id="export-cancel">ביטול</button>
+      </div>
+    </form>
+  </dialog>
+
   <script type="module">
     import { loadSession } from "./js/supabase.js";
     import { renderTopbar } from "./js/auth.js";

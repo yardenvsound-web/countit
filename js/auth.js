@@ -63,6 +63,27 @@ function linkErrorFromHash() {
   return true;
 }
 
+// Business logo on the login page (ADR-35): from the business code in the link, before login.
+// No logo, unknown code or an error: the Countit logo stays, without a message.
+async function showBusinessLogo(slug) {
+  try {
+    const { data, error } = await supabase.rpc("login_branding", { p_slug: slug });
+    const branding = data?.[0];
+    if (error || !branding?.logo_path) return;
+    const { data: file } = supabase.storage.from("logos").getPublicUrl(branding.logo_path);
+    const img = document.getElementById("login-logo");
+    const next = new Image();
+    // The version changes when the logo is replaced, so a cached old logo is not shown
+    next.src = `${file.publicUrl}?v=${branding.logo_version ?? 0}`;
+    await next.decode();
+    img.src = next.src;
+    img.alt = `לוגו ${branding.name}`;
+    img.classList.add("login-logo--business");
+  } catch {
+    // Keep the Countit logo
+  }
+}
+
 export async function initLoginPage() {
   const form = document.getElementById("login-form");
   const slugField = document.getElementById("field-slug");
@@ -79,6 +100,7 @@ export async function initLoginPage() {
     slugField.hidden = true;
     document.getElementById("business-code-value").textContent = slugFromLink;
     document.getElementById("business-code").hidden = false;
+    showBusinessLogo(slugFromLink);
   } else if (!params.has("switch")) {
     // Prefill the last used business code, unless the user chose to switch business
     document.getElementById("slug").value = getSavedSlug();
