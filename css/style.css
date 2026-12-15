@@ -495,6 +495,155 @@ a.btn {
   box-shadow: 0 0 0 3px rgba(0, 127, 120, 0.2);
 }
 
+/* Barcode scan button inside the search field, on the side away from the magnifier (Milestone 10) */
+.search--scan input {
+  padding-inline-end: 56px;
+}
+
+.search__scan {
+  position: absolute;
+  inset-inline-end: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--teal);
+  cursor: pointer;
+}
+
+.search__scan:hover,
+.search__scan:focus-visible {
+  background: var(--mist);
+}
+
+.search__scan:focus-visible {
+  outline: 3px solid rgba(0, 127, 120, 0.4);
+}
+
+.search__scan .icon {
+  width: 26px;
+  height: 26px;
+}
+
+.scan-empty {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.scan-empty__title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.scan-empty__title .icon {
+  color: var(--amber);
+  flex-shrink: 0;
+}
+
+/* Scan window: full screen on a phone, dark background */
+.scan-dialog {
+  width: 100%;
+  max-width: 520px;
+  height: 100%;
+  max-height: 100%;
+  margin: auto;
+  padding: var(--space-3) var(--space-2);
+  border: none;
+  background: var(--navy);
+  color: var(--white);
+  box-sizing: border-box;
+}
+
+.scan-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.scan-dialog::backdrop {
+  background: var(--navy);
+}
+
+.scan-dialog h2 {
+  margin: 0;
+  color: var(--white);
+}
+
+.scan-dialog__view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: #000;
+}
+
+.scan-dialog.has-message .scan-dialog__view {
+  display: none;
+}
+
+.scan-dialog video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.scan-dialog__frame {
+  position: absolute;
+  inset: 32% 10%;
+  border: 3px solid var(--white);
+  border-radius: 12px;
+  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.35);
+}
+
+.scan-dialog__status {
+  margin: 0;
+  text-align: center;
+  font-size: 18px;
+}
+
+.scan-dialog__message {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  color: var(--navy);
+}
+
+.scan-dialog__message[hidden] {
+  display: none;
+}
+
+.scan-dialog__message .icon {
+  color: var(--error);
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+
+.scan-dialog__message p {
+  margin: 0;
+}
+
+.scan-dialog__close {
+  width: 100%;
+}
+
+@media (min-width: 600px) {
+  .scan-dialog {
+    height: min(720px, calc(100% - 32px));
+    border-radius: var(--radius);
+  }
+}
+
 .add-product {
   margin-bottom: var(--space-2);
 }
@@ -1490,6 +1639,32 @@ input[type="number"]::-webkit-outer-spin-button {
   font-weight: 700;
   color: var(--navy);
   cursor: pointer;
+}
+
+/* Owner-defined fields in the product form (Milestone 10) */
+.extra-fields {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.extra-fields:empty {
+  display: none;
+}
+
+/* Product fields card (admin, Milestone 10): same rows as categories, plus the inline editor */
+.fields-card #add-field {
+  justify-self: start;
+  width: auto;
+}
+
+.field-editor {
+  flex-basis: 100%;
+  gap: var(--space-1);
+}
+
+.field-editor__buttons {
+  display: flex;
+  gap: var(--space-1);
 }
 
 /* Phone: the action buttons go on their own line under the name */

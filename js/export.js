@@ -4,6 +4,7 @@
 import { supabase } from "./supabase.js";
 import { loadCategories, groupCategories } from "./categories.js";
 import { toast } from "./logo.js";
+import { activeFields } from "./product-fields.js";
 import {
   loadExcelJs, COLUMNS, safeFileName, fileDate, cellDate, downloadWorkbook, fetchAll,
 } from "./xlsx-lib.js";
@@ -31,7 +32,7 @@ function countLabel(count, currentId) {
 async function loadExportData(countId) {
   const [products, prices, items, profiles, categories] = await Promise.all([
     fetchAll(() => supabase.from("products")
-      .select("id, name, unit, category, subcategory, size_description, barcode, notes")),
+      .select("id, name, unit, category, subcategory, size_description, barcode, notes, extra_fields")),
     fetchAll(() => supabase.from("product_prices").select("product_id, purchase_price, sale_price"), "product_id"),
     fetchAll(() => supabase.from("count_items")
       .select("product_id, quantity, last_counted_by, updated_at").eq("count_id", countId), "product_id"),
@@ -87,6 +88,7 @@ function buildRows(data) {
         sale_price: price?.sale_price == null ? null : Number(price.sale_price),
         quantity,
         notes: product.notes ?? null,
+        ...Object.fromEntries((data.fields ?? []).map((f) => [`x:${f.id}`, product.extra_fields?.[f.id] ?? null])),
         counted_by: item ? nameOf.get(item.last_counted_by) ?? null : null,
         updated_at: item?.updated_at ? cellDate(item.updated_at, { withTime: true }) : null,
         value: quantity !== null && purchase !== null ? Math.round(quantity * Number(purchase) * 100) / 100 : null,
@@ -133,6 +135,8 @@ async function buildWorkbook(business, count, data) {
   });
   const columns = [
     ...COLUMNS.map((c) => ({ header: c.headers[0], key: c.key, width: c.width, money: c.money })),
+    // The business's own product fields (Should 24), after "הערות"
+    ...(data.fields ?? []).map((f) => ({ header: f.name, key: `x:${f.id}`, width: 20 })),
     ...EXTRA_COLUMNS,
   ];
   sheet.columns = columns.map(({ header, key, width }) => ({ header, key, width }));
@@ -212,6 +216,7 @@ export function initExport({ business }) {
     errorBox.textContent = "";
     try {
       const data = await loadExportData(count.id);
+      data.fields = activeFields(business);
       const { workbook, fileName } = await buildWorkbook(business, count, data);
       await downloadWorkbook(workbook, fileName);
       busy = false;

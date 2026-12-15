@@ -13,6 +13,7 @@ const PRICE_FIELDS = [
   ["sale_price", "מחיר מכירה ליחידה ₪ (רשות)"],
 ];
 const MAX_PRICE = 1000000;
+const MAX_FIELD_VALUE = 200; // same limit as js/product-fields.js
 
 // Optional text fields: [id suffix, label, maxlength]
 const OPTIONAL_FIELDS = [
@@ -25,7 +26,8 @@ const OPTIONAL_FIELDS = [
 // Builds the product fields inside `container`. Ids are prefixed so two forms can share a page.
 // withQuantity: the new-product form also asks for the starting quantity.
 // withPrices: owner only. Prices live in product_prices, which RLS hides from employees.
-export function renderProductFields(container, prefix, { withQuantity = false, withPrices = false } = {}) {
+// extraFields: the business's active product fields (Should 24), shown after the barcode.
+export function renderProductFields(container, prefix, { withQuantity = false, withPrices = false, extraFields = [] } = {}) {
   const id = (name) => `${prefix}-${name}`;
   const errorId = (name) => `${prefix}-${name}-error`;
 
@@ -76,11 +78,27 @@ export function renderProductFields(container, prefix, { withQuantity = false, w
       <p class="field-error" id="${errorId("unit")}" role="alert"></p>
     </div>
     ${optional}
+    <div class="extra-fields" data-extra-fields></div>
     <div class="field">
       <label for="${id("notes")}">הערות (רשות)</label>
       <textarea id="${id("notes")}" name="notes" rows="3" maxlength="500"></textarea>
     </div>
     ${prices}`;
+
+  // Owner-defined fields: built as DOM nodes, because their names are typed by the owner
+  const extraBox = container.querySelector("[data-extra-fields]");
+  for (const field of extraFields) {
+    const wrap = document.createElement("div");
+    wrap.className = "field";
+    const label = document.createElement("label");
+    label.htmlFor = id(`x-${field.id}`);
+    label.textContent = `${field.name} (רשות)`;
+    const input = document.createElement("input");
+    Object.assign(input, { id: id(`x-${field.id}`), type: "text", maxLength: MAX_FIELD_VALUE, autocomplete: "off" });
+    input.dataset.fieldId = field.id;
+    wrap.append(label, input);
+    extraBox.append(wrap);
+  }
 
   // Unit: pick from the list only. Category: type freely, or pick an existing one.
   setupDropdown(container.querySelector(`#${id("unit")}`), { editable: false });
@@ -319,6 +337,18 @@ export function readProductFields(form, prefix) {
   };
 }
 
+// Owner-defined field values, merged into what the product already has, so values of hidden
+// fields are kept. Empty inputs remove the value.
+export function readExtraFields(form, current = {}) {
+  const result = { ...(current && typeof current === "object" ? current : {}) };
+  for (const input of form.querySelectorAll("[data-field-id]")) {
+    const text = input.value.trim().slice(0, MAX_FIELD_VALUE);
+    if (text) result[input.dataset.fieldId] = text;
+    else delete result[input.dataset.fieldId];
+  }
+  return result;
+}
+
 // Price text -> number. Empty -> null; not a number or out of range -> NaN.
 export function parsePrice(raw) {
   const text = String(raw ?? "").trim().replace(",", ".");
@@ -355,6 +385,10 @@ export function fillProductFields(form, prefix, product) {
   for (const name of ["name", "category", "subcategory", "size_description", "barcode", "notes"]) {
     const input = form.querySelector(`#${prefix}-${name}`);
     if (input) input.value = product[name] ?? "";
+  }
+  const values = product.extra_fields ?? {};
+  for (const input of form.querySelectorAll("[data-field-id]")) {
+    input.value = values[input.dataset.fieldId] ?? "";
   }
 }
 

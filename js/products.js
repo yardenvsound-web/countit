@@ -4,8 +4,10 @@ import { supabase, fetchAll } from "./supabase.js";
 import {
   ICON_WARNING, renderProductFields, loadUnits, fillUnits, fillCategories, readProductFields,
   fillProductFields, validateProduct, setFieldError, clearErrorsOnInput, parseQuantity, normalizeName, formatQuantity,
-  readPrices, fillPrices, formatPrice,
+  readPrices, fillPrices, formatPrice, readExtraFields,
 } from "./product-form.js";
+import { activeFields, extraValues } from "./product-fields.js";
+import { canScan, setupScanner, barcodeKey } from "./scanner.js";
 import { loadCategories, groupCategories } from "./categories.js";
 
 const ICON_LOCK =
@@ -26,6 +28,8 @@ const state = {
   categories: [], // categories table rows of the business (active and hidden)
   filter: { group: null, category: null }, // chosen chip(s); both null = "all"
   openEditor: null, // product id whose quantity editor is open
+  fields: [], // the business's active product fields (Should 24), searched like the fixed ones
+  scan: null, // { code, key } after a barcode scan: the list shows only exact barcode matches
 };
 
 // Live updates (ADR-39): changes are collected and handled every 300 ms
@@ -43,13 +47,19 @@ const live = {
 const LIVE_DELAY = 300;
 const LIVE_MAX_BATCH = 200; // more changes at once (an import): one full reload instead
 const BACKGROUND_RELOAD = 30_000;
-const PRODUCT_COLUMNS = ["id", "name", "unit", "category", "subcategory", "size_description", "notes", "barcode", "is_blocked"];
+const PRODUCT_COLUMNS = ["id", "name", "unit", "category", "subcategory", "size_description", "notes", "barcode", "is_blocked", "extra_fields"];
+const PRODUCT_SELECT = PRODUCT_COLUMNS.join(", ");
 
 const $ = (id) => document.getElementById(id);
 
 export async function initProductsPage(session) {
   state.session = session;
-  $("search").addEventListener("input", () => applySearch());
+  state.fields = activeFields(session.business);
+  $("search").addEventListener("input", () => {
+    state.scan = null; // typing (or clearing) leaves the scan result for a normal search
+    applySearch();
+  });
+  setupScan();
 
   const query = new URLSearchParams(location.search).get("q");
   if (query) $("search").value = query;
@@ -78,7 +88,7 @@ async function loadData({ keepView = false } = {}) {
   try {
     [products, items, profiles, prices, categories] = await Promise.all([
       fetchAll(() => supabase.from("products")
-        .select("id, name, unit, category, subcategory, size_description, notes, barcode, is_blocked")),
+        .select(PRODUCT_SELECT)),
       fetchAll(() => supabase.from("count_items")
         .select("product_id, quantity, version, last_counted_by, updated_at")
         .eq("count_id", business.current_count_id), "product_id"),
@@ -661,7 +671,8 @@ function countChanged() {
 // ---------- Search and category filter ----------
 
 function matches(product, query) {
-  return [product.name, product.category, product.subcategory, product.size_description, product.notes, product.barcode]
+  return [product.name, product.category, product.subcategory, product.size_description, product.notes, product.barcode,
+    ...extraValues(product, state.fields)]
     .some((field) => normalizeName(field).includes(query));
 }
 
@@ -763,6 +774,11 @@ function renderFilter() {
 // A new search or filter starts again from the first page.
 function applySearch({ keepLimit = false } = {}) {
   if (!keepLimit) state.limit = PAGE_SIZE;
+  $("scan-empty").hidden = true;
+  if (state.scan) {
+    applyScan();
+    return;
+  }
   const raw = $("search").value;
   const query = normalizeName(raw);
   const names = filterNames();
@@ -793,6 +809,54 @@ function applySearch({ keepLimit = false } = {}) {
   for (const id of ["empty-add", "add-product", "nav-add"]) $(id).href = addHref;
 }
 
+// ---------- Barcode scan (Should 12, ADR-43) ----------
+
+function setupScan() {
+  if (!canScan()) return;
+  const button = $("scan-button");
+  button.hidden = false;
+  button.closest(".search").classList.add("search--scan");
+  const scanner = setupScanner({
+    dialog: $("scan-dialog"),
+    video: $("scan-video"),
+    statusEl: $("scan-status"),
+    messageEl: $("scan-message"),
+    closeButton: $("scan-close"),
+    onResult: showScanResult,
+  });
+  button.addEventListener("click", () => scanner.open());
+  $("scan-again").addEventListener("click", () => scanner.open());
+}
+
+function showScanResult(code) {
+  $("search").value = code;
+  state.scan = { code, key: barcodeKey(code) };
+  applySearch();
+}
+
+// Only products whose barcode is the scanned one (leading zeros ignored), whatever the filter
+function applyScan() {
+  const { code, key } = state.scan;
+  const matching = key
+    ? state.sorted.map((p) => state.products.get(p.id))
+      .filter((product) => product && barcodeKey(product.barcode) === key)
+    : [];
+  $("product-list").replaceChildren(...matching.map(cardFor));
+  $("empty-state").hidden = true;
+  $("list-status").textContent = matching.length ? `נמצא לפי ברקוד ${code}` : "";
+
+  const addHref = matching.length ? "new-product.html" : `new-product.html?barcode=${encodeURIComponent(code)}`;
+  for (const id of ["add-product", "nav-add"]) $(id).href = addHref;
+  if (!matching.length) {
+    $("scan-empty-code").textContent = code;
+    $("scan-empty-add").href = addHref;
+    $("scan-empty").hidden = false;
+    $("scan-empty").scrollIntoView({ block: "nearest" });
+  } else {
+    matching[0] && state.cards.get(matching[0].id)?.scrollIntoView({ block: "nearest" });
+  }
+}
+
 // ---------- Edit dialog ----------
 
 const EDIT_PREFIX = "edit";
@@ -803,7 +867,9 @@ function setupEditDialog() {
   const dialog = $("edit-dialog");
   const form = $("edit-form");
   const isOwner = state.session.profile.role === "owner";
-  renderProductFields($("edit-fields"), EDIT_PREFIX, { withPrices: isOwner });
+  renderProductFields($("edit-fields"), EDIT_PREFIX, {
+    withPrices: isOwner, extraFields: activeFields(state.session.business),
+  });
   clearErrorsOnInput(form, EDIT_PREFIX);
 
   $("edit-cancel").addEventListener("click", () => dialog.close());
@@ -818,7 +884,11 @@ function setupEditDialog() {
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const fields = readProductFields(form, EDIT_PREFIX);
+    const fields = {
+      ...readProductFields(form, EDIT_PREFIX),
+      // Merged with the stored values, so values of hidden fields are kept (ADR-42)
+      extra_fields: readExtraFields(form, state.products.get(editingId)?.extra_fields),
+    };
     if (!validateProduct(form, EDIT_PREFIX, fields)) return;
 
     const saveButton = $("edit-save");
@@ -831,7 +901,7 @@ function setupEditDialog() {
     const { data, error } = await supabase.from("products")
       .update(fields)
       .eq("id", editingId)
-      .select("id, name, unit, category, subcategory, size_description, notes, barcode, is_blocked");
+      .select(PRODUCT_SELECT);
 
     saveButton.disabled = false;
     saveButton.textContent = "שמור";
@@ -1018,7 +1088,8 @@ function applyProductChange(row) {
     refreshCard(product.id);
   }
   return ["name", "category", "subcategory", "size_description", "notes", "barcode"]
-    .some((key) => previous[key] !== product[key]);
+    .some((key) => previous[key] !== product[key])
+    || JSON.stringify(previous.extra_fields ?? {}) !== JSON.stringify(product.extra_fields ?? {});
 }
 
 // Rebuild the card now, or after the quantity editor on it closes (keeps what was typed)

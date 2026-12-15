@@ -8,6 +8,7 @@ import { toast } from "./logo.js";
 import {
   loadSheetJs, loadExcelJs, COLUMNS, headerKey, safeFileName, downloadWorkbook, fetchAll,
 } from "./xlsx-lib.js";
+import { activeFields, fieldForHeader, cleanValue } from "./product-fields.js";
 
 // One file holds a whole supermarket catalog (about 21,000 items, ADR-37)
 const MAX_ROWS = 25000;
@@ -69,7 +70,9 @@ function pickSheet(XLSX, workbook) {
 }
 
 // Returns { rows: [{ rowNumber, values: { key: cell } }] } or { error }
-async function readFile(file) {
+// fields: the business's active product fields. A column titled with a field's name is read
+// into that field (Should 24, ADR-42); fixed columns always win.
+async function readFile(file, fields = []) {
   const XLSX = await loadSheetJs();
   const isCsv = /\.csv$/i.test(file.name) || file.type === "text/csv";
   const workbook = isCsv
@@ -88,8 +91,14 @@ async function readFile(file) {
   headerRow.forEach((cell, index) => {
     const key = headerKey(cell);
     const column = COLUMNS.find((c) => c.headers.some((h) => headerKey(h) === key));
-    if (column && !(column.key in columns)) columns[column.key] = index;
+    if (column) {
+      if (!(column.key in columns)) columns[column.key] = index;
+      return;
+    }
+    const field = fieldForHeader(cell, fields);
+    if (field && !(`x:${field.id}` in columns)) columns[`x:${field.id}`] = index;
   });
+  const matchedFields = fields.filter((f) => `x:${f.id}` in columns).map((f) => f.name);
   if (!("name" in columns)) {
     return { error: "לא מצאנו עמודה בשם 'שם מוצר'. כדאי להוריד את התבנית ולהעתיק אליה את המוצרים." };
   }
@@ -105,7 +114,7 @@ async function readFile(file) {
     return { error: `הקובץ ארוך מדי: עד ${MAX_ROWS.toLocaleString("he-IL")} שורות בייבוא אחד.` };
   }
   if (rows.length === 0) return { error: "לא מצאנו מוצרים בקובץ." };
-  return { rows };
+  return { rows, matchedFields };
 }
 
 // ---------- Checking the rows (preview) ----------
@@ -177,6 +186,7 @@ function buildPlan(rows, existing) {
         size_description: cleanText(values.size_description).slice(0, TEXT_LIMITS.size_description) || null,
         barcode: cleanText(values.barcode).slice(0, TEXT_LIMITS.barcode) || null,
         notes: cleanText(values.notes).slice(0, TEXT_LIMITS.notes) || null,
+        extra_fields: extraFrom(values),
       },
       prices: { purchase_price: parsePrice(values.purchase_price), sale_price: parsePrice(values.sale_price) },
     };
@@ -194,6 +204,17 @@ function buildPlan(rows, existing) {
   }
   plan.maxSortOrder = Math.max(0, ...existing.categories.map((c) => c.sort_order ?? 0));
   return plan;
+}
+
+// Owner-defined field values of one file row: { <field id>: text }, empty cells left out
+function extraFrom(values) {
+  const extra = {};
+  for (const [key, raw] of Object.entries(values)) {
+    if (!key.startsWith("x:")) continue;
+    const text = cleanValue(cleanText(raw));
+    if (text) extra[key.slice(2)] = text;
+  }
+  return extra;
 }
 
 // ---------- Writing (after "ייבא") ----------
@@ -336,6 +357,9 @@ export function initImport(session) {
     $("import-skipped-box").hidden = plan.skipped.length === 0;
     list($("import-categories-list"), plan.newCategories);
     $("import-categories-box").hidden = plan.newCategories.length === 0;
+    const fieldsNote = $("import-fields-note");
+    fieldsNote.hidden = !plan.matchedFields?.length;
+    fieldsNote.textContent = `עמודות שייקראו לשדות שלך: ${(plan.matchedFields ?? []).join(", ")}`;
 
     $("import-preview").hidden = false;
     doneNote.hidden = true;
@@ -363,12 +387,13 @@ export function initImport(session) {
     label.classList.add("is-loading");
     label.textContent = "קורא את הקובץ...";
     try {
-      const read = await readFile(file);
+      const read = await readFile(file, activeFields(session.business));
       if (read.error) {
         $("excel-error").textContent = read.error;
         return;
       }
       plan = buildPlan(read.rows, await loadExisting());
+      plan.matchedFields = read.matchedFields;
       showPreview(file.name);
     } catch {
       $("excel-error").textContent = navigator.onLine
@@ -433,6 +458,7 @@ async function downloadTemplate({ business }) {
   button.textContent = "מכין את התבנית...";
   try {
     const [ExcelJS, categories, units] = await Promise.all([loadExcelJs(), loadCategories(), loadUnits()]);
+    const fields = activeFields(business);
     const active = groupCategories(categories.filter((c) => c.is_active))
       .flatMap((group) => group.categories.map((c) => c.name));
 
@@ -452,6 +478,7 @@ async function downloadTemplate({ business }) {
       '3. יחידת מידה: בוחרים מהרשימה. אם ריק או לא ברשימה, ייכנס "יחידות".',
       "4. אזור / תת-קטגוריה, גודל / תיאור, מחירים, כמות והערות: רשות.",
       "5. מוצר בשם שכבר קיים בעסק לא ייווצר שוב. הכמות שלו תיכנס לספירת הייבוא.",
+      ...(fields.length ? [`5א. ${fields.map((f) => f.name).join(", ")}: השדות של העסק. רשות, וייכנסו למוצרים חדשים.`] : []),
       "6. לא משנים את שמות העמודות בשורה הראשונה.",
     ].forEach((text, index) => {
       const cell = help.getCell(index + 1, 1);
@@ -460,9 +487,13 @@ async function downloadTemplate({ business }) {
     });
 
     const sheet = workbook.addWorksheet(PRODUCT_SHEET, { ...rtl, views: [{ rightToLeft: true, state: "frozen", ySplit: 1 }] });
-    sheet.columns = COLUMNS.map((c) => ({
-      header: c.headers[0], key: c.key, width: c.width, ...(c.text ? { style: { numFmt: "@" } } : {}),
-    }));
+    sheet.columns = [
+      ...COLUMNS.map((c) => ({
+        header: c.headers[0], key: c.key, width: c.width, ...(c.text ? { style: { numFmt: "@" } } : {}),
+      })),
+      // The business's own product fields (Should 24): read back on import by their name
+      ...fields.map((f) => ({ header: f.name, key: `x:${f.id}`, width: 20, style: { numFmt: "@" } })),
+    ];
     sheet.getRow(1).font = { bold: true };
 
     const letter = (key) => sheet.getColumn(key).letter;

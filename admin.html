@@ -145,6 +145,27 @@
       </details>
     </section>
 
+    <!-- Product fields defined by the owner (Should 24, ADR-42): add / rename / hide / restore -->
+    <section class="card admin-section categories-card fields-card" aria-labelledby="fields-title">
+      <h2 id="fields-title" class="section-title">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>
+        שדות מוצר
+      </h2>
+      <p class="caption">שדות נוספים שיופיעו בפרטי כל מוצר, למשל ספק או מיקום במחסן. כל הצוות רואה וממלא אותם.</p>
+      <button type="button" class="btn btn-secondary" id="add-field">+ הוספת שדה</button>
+      <p class="caption" id="fields-max" hidden>אפשר עד 10 שדות</p>
+      <p class="form-error" id="fields-error" role="alert"></p>
+      <p class="text-small" id="fields-empty" hidden>
+        אין עדיין שדות נוספים. הוסף שדה כדי לשמור למוצרים מידע נוסף, למשל ספק.
+      </p>
+      <ul class="category-rows" id="fields-list"></ul>
+      <details class="categories-hidden" id="fields-hidden" hidden>
+        <summary id="fields-hidden-summary"></summary>
+        <ul class="category-rows" id="fields-hidden-list"></ul>
+      </details>
+    </section>
+
     <!-- Manage and block products (Should 14, ADR-41): blocked products, or search results -->
     <section class="card admin-section blocking-card" aria-labelledby="blocking-title">
       <h2 id="blocking-title" class="section-title">
@@ -375,6 +396,7 @@
           <ul class="import-list" id="import-categories-list"></ul>
           <p class="caption">ייווצרו בלי קבוצה. אפשר לשייך אותן לקבוצה בכרטיס הקטגוריות.</p>
         </div>
+        <p class="text-small" id="import-fields-note" hidden></p>
         <p class="caption">הייבוא פותח ספירה חדשה בשם "ייבוא" עם הכמויות מהקובץ. הספירה הנוכחית נשמרת כספירה קודמת.</p>
       </div>
       <p class="success-note" id="import-done" role="status" hidden></p>

@@ -17,6 +17,10 @@
       <label for="search" class="visually-hidden">חיפוש מוצר</label>
       <svg class="icon search__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
       <input id="search" type="search" placeholder="חפש מוצר לפי שם..." autocomplete="off">
+      <!-- Barcode scan (Should 12): shown only when the device has a camera -->
+      <button type="button" class="search__scan" id="scan-button" aria-label="סריקת ברקוד" hidden>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3"/><path d="M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>
+      </button>
     </div>
 
     <!-- Category filter (Milestone 7): shown only when the business has a category list -->
@@ -34,6 +38,17 @@
     </p>
 
     <ul class="product-list" id="product-list" aria-label="מוצרים"></ul>
+
+    <!-- A scanned barcode that no product has (Should 12) -->
+    <div class="empty-state card scan-empty" id="scan-empty" hidden>
+      <p class="scan-empty__title">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>
+        <strong>לא נמצא מוצר עם הברקוד הזה</strong>
+      </p>
+      <p class="text-small"><bdi class="number" dir="ltr" id="scan-empty-code"></bdi></p>
+      <a class="btn btn-primary" id="scan-empty-add" href="new-product.html">+ הוספת מוצר חדש</a>
+      <button type="button" class="btn btn-secondary" id="scan-again">סריקה נוספת</button>
+    </div>
 
     <div class="empty-state card" id="empty-state" hidden>
       <p><strong id="empty-title">לא נמצא מוצר</strong></p>
@@ -62,6 +77,20 @@
         <button type="button" class="btn btn-secondary" id="edit-cancel">ביטול</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog class="scan-dialog" id="scan-dialog" aria-labelledby="scan-title">
+    <h2 id="scan-title">סריקת ברקוד</h2>
+    <div class="scan-dialog__view">
+      <video id="scan-video" playsinline muted autoplay></video>
+      <div class="scan-dialog__frame" aria-hidden="true"></div>
+    </div>
+    <p class="scan-dialog__status" id="scan-status" role="status">פותחים את המצלמה...</p>
+    <div class="scan-dialog__message card" id="scan-message" role="alert" hidden>
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>
+      <p data-text></p>
+    </div>
+    <button type="button" class="btn btn-secondary scan-dialog__close" id="scan-close">סגירה</button>
   </dialog>
 
   <script type="module">

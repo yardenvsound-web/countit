@@ -1,12 +1,14 @@
 // Business admin screen (owner only): welcome card after self sign-up, "start a new count",
 // employees (add / delete / change password / count updates) and the "employees see prices" switch.
 // Business name, Excel import / template / export (Milestone 8). Blocking and the summary table (Milestone 9).
+// Product fields card (Milestone 10, js/admin-fields.js).
 import { supabase, siteBaseUrl } from "./supabase.js";
 import { API_BASE_URL } from "./config.js";
 import { countUpdatesByUser, loadStockExtremes, loadCountByPerson, loadSummary } from "./summary.js";
 import { initBlocking } from "./admin-blocking.js";
 import { formatQuantity } from "./product-form.js";
 import { initCategories } from "./admin-categories.js";
+import { initProductFields } from "./admin-fields.js";
 import { initImport } from "./import.js";
 import { initExport } from "./export.js";
 import { toast } from "./logo.js";
@@ -762,6 +764,7 @@ export function initAdminPage(session) {
   initEmployees(session);
   initPricesSwitch(session);
   initCategories(session);
+  initProductFields(session);
   initSummaryTable(session);
   initBlocking(session);
   initCountSummary(session);

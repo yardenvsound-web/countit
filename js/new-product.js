@@ -4,8 +4,9 @@ import { supabase, fetchAll } from "./supabase.js";
 import {
   ICON_WARNING, renderProductFields, loadUnits, fillUnits, fillCategories,
   readProductFields, validateProduct, parseQuantity, normalizeName,
-  clearErrorsOnInput, setupStepper, readPrices,
+  clearErrorsOnInput, setupStepper, readPrices, readExtraFields,
 } from "./product-form.js";
+import { activeFields } from "./product-fields.js";
 import { loadCategories } from "./categories.js";
 
 const PREFIX = "new";
@@ -14,12 +15,17 @@ const $ = (id) => document.getElementById(id);
 export async function initNewProductPage(session) {
   const form = $("product-form");
   const isOwner = session.profile.role === "owner";
-  renderProductFields($("product-fields"), PREFIX, { withQuantity: true, withPrices: isOwner });
+  renderProductFields($("product-fields"), PREFIX, {
+    withQuantity: true, withPrices: isOwner, extraFields: activeFields(session.business),
+  });
   clearErrorsOnInput(form, PREFIX);
   setupStepper(form, PREFIX);
 
   const presetName = new URLSearchParams(location.search).get("name");
   if (presetName) $(`${PREFIX}-name`).value = presetName.slice(0, 120);
+  // From a barcode scan that found nothing (Should 12)
+  const presetBarcode = new URLSearchParams(location.search).get("barcode");
+  if (presetBarcode) $(`${PREFIX}-barcode`).value = presetBarcode.slice(0, 50);
 
   // Existing products: for category suggestions and the duplicate-name warning
   let existing = [];
@@ -60,7 +66,7 @@ export async function initNewProductPage(session) {
     if (saving) return;
     $("form-error").textContent = "";
 
-    const fields = readProductFields(form, PREFIX);
+    const fields = { ...readProductFields(form, PREFIX), extra_fields: readExtraFields(form) };
     const quantityRaw = $(`${PREFIX}-quantity`).value;
     if (!validateProduct(form, PREFIX, fields, { quantityRaw })) return;
     const quantity = parseQuantity(quantityRaw);
