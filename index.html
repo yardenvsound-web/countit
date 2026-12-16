@@ -45,8 +45,11 @@
       </div>
       <div class="field">
         <label for="password">סיסמה</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" dir="ltr"
-          aria-describedby="password-error">
+        <div class="password-wrap">
+          <input id="password" name="password" type="password" autocomplete="current-password" dir="ltr"
+            aria-describedby="password-error">
+          <button type="button" class="password-toggle" aria-label="הצגת הסיסמה" data-password-toggle="password"></button>
+        </div>
         <p class="field-error" id="password-error"></p>
       </div>
       <button type="submit" class="btn btn-primary">כניסה</button>
@@ -56,8 +59,10 @@
     <p class="footer-note text-small">Countit - ספירת מלאי משותפת</p>
   </main>
   <script type="module">
+    import { initPasswordToggles } from "./js/password-toggle.js";
     import { initLoginPage } from "./js/auth.js";
     initLoginPage();
+    initPasswordToggles();
   </script>
 </body>
 </html>

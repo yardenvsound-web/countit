@@ -1892,3 +1892,32 @@ input[type="number"]::-webkit-outer-spin-button {
 .block-switch[aria-checked="true"] .switch__track {
   background: var(--navy);
 }
+
+/* Password field with an eye button on its left end (RTL form) */
+.password-wrap {
+  position: relative;
+}
+
+.field .password-wrap input {
+  padding-left: 52px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 48px;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: none;
+  color: var(--navy);
+  cursor: pointer;
+  border-radius: var(--radius-button);
+}
+
+.password-toggle:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -4px;
+}
