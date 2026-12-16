@@ -9,6 +9,7 @@ import {
 import { activeFields, extraValues } from "./product-fields.js";
 import { canScan, setupScanner, barcodeKey } from "./scanner.js";
 import { loadCategories, groupCategories } from "./categories.js";
+import { toast } from "./logo.js";
 
 const ICON_LOCK =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
@@ -65,6 +66,7 @@ export async function initProductsPage(session) {
   if (query) $("search").value = query;
 
   setupEditDialog();
+  setupLinkDialog();
   if (new URLSearchParams(location.search).get("prices") === "failed") {
     showPageError("המוצר נשמר, אבל המחירים לא. אפשר להוסיף אותם בעריכת המוצר.");
   }
@@ -671,6 +673,9 @@ function countChanged() {
 // ---------- Search and category filter ----------
 
 function matches(product, query) {
+  // A typed number with leading zeros still finds a barcode saved without them (and the reverse)
+  const digits = /^\d+$/.test(query) ? barcodeKey(query) : "";
+  if (digits && barcodeKey(product.barcode).includes(digits)) return true;
   return [product.name, product.category, product.subcategory, product.size_description, product.notes, product.barcode,
     ...extraValues(product, state.fields)]
     .some((field) => normalizeName(field).includes(query));
@@ -834,16 +839,31 @@ function showScanResult(code) {
   applySearch();
 }
 
-// Only products whose barcode is the scanned one (leading zeros ignored), whatever the filter
+// Shortest saved code that may match the end of a scanned barcode (ADR-45).
+// Shorter codes (2-4 digits) end too many barcodes by chance.
+const MIN_TAIL_KEY = 5;
+
+// Products whose barcode is the scanned one (leading zeros ignored), whatever the filter.
+// No exact match: products whose saved code is the end of the scanned barcode
+// (printed 7290000123456, saved as the register's item code 123456).
 function applyScan() {
   const { code, key } = state.scan;
-  const matching = key
-    ? state.sorted.map((p) => state.products.get(p.id))
-      .filter((product) => product && barcodeKey(product.barcode) === key)
-    : [];
+  const products = key ? state.sorted.map((p) => state.products.get(p.id)).filter(Boolean) : [];
+  let matching = products.filter((product) => barcodeKey(product.barcode) === key);
+  let byTail = false;
+  if (!matching.length && key) {
+    matching = products.filter((product) => {
+      const saved = barcodeKey(product.barcode);
+      return saved.length >= MIN_TAIL_KEY && saved.length < key.length && key.endsWith(saved);
+    });
+    byTail = matching.length > 0;
+  }
   $("product-list").replaceChildren(...matching.map(cardFor));
   $("empty-state").hidden = true;
-  $("list-status").textContent = matching.length ? `נמצא לפי ברקוד ${code}` : "";
+  $("list-status").textContent = !matching.length ? ""
+    : byTail && matching.length > 1 ? `נמצאו ${matching.length} מוצרים שהקוד שלהם תואם לסוף הברקוד ${code}. בחרו את המוצר הנכון.`
+    : byTail ? `נמצא לפי סוף הברקוד ${code}`
+    : `נמצא לפי ברקוד ${code}`;
 
   const addHref = matching.length ? "new-product.html" : `new-product.html?barcode=${encodeURIComponent(code)}`;
   for (const id of ["add-product", "nav-add"]) $(id).href = addHref;
@@ -855,6 +875,123 @@ function applyScan() {
   } else {
     matching[0] && state.cards.get(matching[0].id)?.scrollIntoView({ block: "nearest" });
   }
+}
+
+// ---------- Link a scanned barcode to an existing product (ADR-45) ----------
+
+const LINK_RESULTS = 30;
+
+function setupLinkDialog() {
+  const dialog = $("link-dialog");
+  const search = $("link-search");
+  const list = $("link-list");
+  const saveButton = $("link-save");
+  const errorBox = $("link-error");
+  let code = "";
+  let chosen = null;
+
+  function showPick() {
+    chosen = null;
+    $("link-pick").hidden = false;
+    $("link-confirm").hidden = true;
+    saveButton.hidden = true;
+    $("link-cancel").textContent = "ביטול";
+    errorBox.textContent = "";
+  }
+
+  function renderResults() {
+    const query = normalizeName(search.value);
+    const status = $("link-status");
+    if (!query) {
+      list.replaceChildren();
+      status.textContent = "הקלידו את שם המוצר או את קוד הפריט שלו.";
+      return;
+    }
+    const found = [];
+    for (const p of state.sorted) {
+      const product = state.products.get(p.id);
+      if (product && matches(product, query)) found.push(product);
+      if (found.length > LINK_RESULTS) break;
+    }
+    status.textContent = !found.length ? "לא נמצא מוצר"
+      : found.length > LINK_RESULTS ? `מוצגים ${LINK_RESULTS} הראשונים. הוסיפו עוד מילה כדי לצמצם.` : "";
+    list.replaceChildren(...found.slice(0, LINK_RESULTS).map((product) => {
+      const li = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "block-row link-row";
+      const info = document.createElement("span");
+      info.className = "block-row__info";
+      info.append(text("span", "block-row__name", product.name));
+      const caption = text("span", "caption", [product.unit, product.barcode].filter(Boolean).join(" · "));
+      caption.dir = "auto";
+      info.append(caption);
+      button.append(info, text("span", "link-row__action", "בחירה"));
+      button.addEventListener("click", () => choose(product));
+      li.append(button);
+      return li;
+    }));
+  }
+
+  function choose(product) {
+    chosen = product;
+    $("link-pick").hidden = true;
+    $("link-confirm").hidden = false;
+    saveButton.hidden = false;
+    $("link-cancel").textContent = "חזרה";
+    const box = $("link-confirm-text");
+    box.replaceChildren();
+    const bdi = (value) => { const b = text("bdi", "number", value); b.dir = "ltr"; return b; };
+    box.append("הברקוד ", bdi(code), " יישמר במוצר ", text("strong", "", product.name), ".");
+    if (product.barcode && barcodeKey(product.barcode) !== barcodeKey(code)) {
+      box.append(" הקוד הקודם שלו, ", bdi(product.barcode), ", יוחלף.");
+    }
+    saveButton.focus();
+  }
+
+  $("scan-empty-link").addEventListener("click", () => {
+    code = state.scan?.code ?? "";
+    if (!code) return;
+    $("link-code").textContent = code;
+    search.value = "";
+    showPick();
+    renderResults();
+    dialog.showModal();
+    search.focus();
+  });
+  search.addEventListener("input", renderResults);
+  $("link-cancel").addEventListener("click", () => {
+    if (chosen) { showPick(); search.focus(); } else dialog.close();
+  });
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close(); // click on the backdrop
+  });
+
+  saveButton.addEventListener("click", async () => {
+    if (!chosen) return;
+    errorBox.textContent = "";
+    saveButton.disabled = true;
+    saveButton.textContent = "שומר...";
+    const { data, error } = await supabase.from("products")
+      .update({ barcode: code.slice(0, 50) })
+      .eq("id", chosen.id)
+      .select(PRODUCT_SELECT);
+    saveButton.disabled = false;
+    saveButton.textContent = "שיוך";
+    if (error && !isRejectedError(error)) {
+      errorBox.textContent = "הברקוד לא נשמר. בדקו את החיבור ונסו שוב.";
+      return;
+    }
+    if (error || !data?.length) {
+      errorBox.textContent = "המוצר חסום לעריכה.";
+      return;
+    }
+    state.products.set(chosen.id, data[0]);
+    rerenderCard(chosen.id);
+    dialog.close();
+    toast("הברקוד שויך למוצר");
+    applySearch(); // the scan now finds the product
+  });
 }
 
 // ---------- Edit dialog ----------

@@ -1945,3 +1945,28 @@ input[type="number"]::-webkit-outer-spin-button {
   outline: 2px solid var(--teal);
   outline-offset: -4px;
 }
+
+/* ---------- Link a scanned barcode to a product (ADR-45) ---------- */
+.link-dialog {
+  overflow-y: auto;
+}
+
+.link-row {
+  width: 100%;
+  background: var(--white);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  min-height: 48px;
+}
+
+.link-row:hover,
+.link-row:focus-visible {
+  border-color: var(--teal);
+}
+
+.link-row__action {
+  color: var(--teal);
+  font-weight: 700;
+}

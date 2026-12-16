@@ -46,7 +46,8 @@
         <strong>לא נמצא מוצר עם הברקוד הזה</strong>
       </p>
       <p class="text-small"><bdi class="number" dir="ltr" id="scan-empty-code"></bdi></p>
-      <a class="btn btn-primary" id="scan-empty-add" href="new-product.html">+ הוספת מוצר חדש</a>
+      <button type="button" class="btn btn-primary" id="scan-empty-link">שיוך הברקוד למוצר קיים</button>
+      <a class="btn btn-secondary" id="scan-empty-add" href="new-product.html">+ הוספת מוצר חדש</a>
       <button type="button" class="btn btn-secondary" id="scan-again">סריקה נוספת</button>
     </div>
 
@@ -77,6 +78,30 @@
         <button type="button" class="btn btn-secondary" id="edit-cancel">ביטול</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Save a scanned barcode on a product that already exists (ADR-45) -->
+  <dialog class="dialog link-dialog" id="link-dialog" aria-labelledby="link-title">
+    <div class="form">
+      <h2 id="link-title">שיוך הברקוד למוצר קיים</h2>
+      <p class="text-small">ברקוד: <bdi class="number" dir="ltr" id="link-code"></bdi></p>
+      <div id="link-pick" class="form">
+        <div class="field">
+          <label for="link-search">חיפוש המוצר</label>
+          <input id="link-search" type="search" placeholder="שם המוצר או קוד הפריט" autocomplete="off">
+        </div>
+        <p class="text-small" id="link-status" role="status"></p>
+        <ul class="block-rows link-rows" id="link-list" aria-label="מוצרים לשיוך"></ul>
+      </div>
+      <div id="link-confirm" class="form" hidden>
+        <p id="link-confirm-text"></p>
+      </div>
+      <p class="form-error" id="link-error" role="alert"></p>
+      <div class="button-row">
+        <button type="button" class="btn btn-primary" id="link-save" hidden>שיוך</button>
+        <button type="button" class="btn btn-secondary" id="link-cancel">ביטול</button>
+      </div>
+    </div>
   </dialog>
 
   <dialog class="scan-dialog" id="scan-dialog" aria-labelledby="scan-title">
