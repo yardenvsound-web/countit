@@ -42,6 +42,8 @@ html {
 
 body {
   margin: 0;
+  /* Installed app on iPhone (viewport-fit=cover): keep content clear of the notch */
+  padding-top: env(safe-area-inset-top);
   background: var(--background);
   color: var(--navy);
   font-family: var(--font-body);
@@ -458,9 +460,15 @@ a.btn {
   color: var(--amber);
 }
 
+/* Body font loads only weight 400, so bold text uses the heading font */
+.warning-card__text strong {
+  font-family: var(--font-heading);
+  font-weight: 700;
+}
+
 /* ---------- Product list ---------- */
 .has-bottom-nav .page {
-  padding-bottom: 104px; /* room for the fixed bottom nav */
+  padding-bottom: calc(104px + env(safe-area-inset-bottom)); /* room for the fixed bottom nav */
 }
 
 .search {
@@ -1107,7 +1115,7 @@ input[type="number"]::-webkit-outer-spin-button {
 
 .toast {
   position: fixed;
-  bottom: 96px; /* above the bottom nav */
+  bottom: calc(96px + env(safe-area-inset-bottom)); /* above the bottom nav */
   left: 50%;
   transform: translateX(-50%);
   z-index: 30;
@@ -1915,6 +1923,55 @@ input[type="number"]::-webkit-outer-spin-button {
 /* Blocked = the switch is "on", in Navy rather than the Success green of other switches */
 .block-switch[aria-checked="true"] .switch__track {
   background: var(--navy);
+}
+
+/* ---------- Install on phone (PWA, Should 29) ---------- */
+.install-card {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.install-card[hidden] {
+  display: none;
+}
+
+.install-card__icon {
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+.install-card__title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
+}
+
+.install-card__text p {
+  margin: 0;
+}
+
+.install-card .btn {
+  grid-column: 1 / -1;
+}
+
+.install-steps {
+  margin: var(--space-2) 0;
+  padding-inline-start: var(--space-3);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.install-steps__icon {
+  display: inline-flex;
+  vertical-align: middle;
+  color: var(--teal);
+}
+
+.install-note {
+  margin: 0 0 var(--space-2);
 }
 
 /* Password field with an eye button on its left end (RTL form) */

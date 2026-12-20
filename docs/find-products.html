@@ -4,13 +4,13 @@
 <style>
 @page{size:A4;margin:12mm}
 *{box-sizing:border-box}
-body{margin:0;padding:2px;font-family:Assistant,sans-serif;font-size:16.5px;line-height:1.45;color:#142B3A;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;padding:2px;font-family:Assistant,sans-serif;font-size:15.5px;line-height:1.4;color:#142B3A;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 header{display:flex;align-items:center;gap:16px;margin-bottom:14px}
 header img{width:68px;border-radius:14px}
 h1{font-family:Heebo;font-size:28px;margin:0 0 2px;line-height:1.2}
 .sub{color:#64748B;margin:0;font-size:16px}
 .tip{background:#007F78;color:#fff;border-radius:14px;padding:11px 18px;margin-bottom:12px;font-family:Heebo;font-weight:500;font-size:18px}
-section{break-inside:avoid;border:1px solid #D5DDE5;border-radius:14px;padding:12px 16px 12px 16px;margin-bottom:10px;display:flex;gap:14px}
+section{break-inside:avoid;border:1px solid #D5DDE5;border-radius:14px;padding:9px 14px;margin-bottom:8px;display:flex;gap:14px}
 .num{flex:none;width:34px;height:34px;border-radius:50%;background:#E7F3F9;color:#007F78;font-family:Heebo;font-weight:700;font-size:19px;display:flex;align-items:center;justify-content:center}
 h2{font-family:Heebo;font-size:19px;margin:3px 0 4px}
 p{margin:0 0 4px}
@@ -30,44 +30,48 @@ footer{text-align:center;color:#64748B;font-size:13px;margin-top:8px}
   </div>
 </header>
 
-<div class="tip">הכלל הכי חשוב: לא גוללים, מחפשים. מקלידים כמה אותיות מהשם או כמה ספרות מהברקוד, והמוצר מופיע.</div>
+<div class="tip">הכלל הכי חשוב: לא גוללים, מחפשים. סורקים את הברקוד, או מקלידים כמה אותיות מהשם, והמוצר מופיע.</div>
 
 <section><div class="num">1</div><div>
-  <h2>חיפוש לפי שם</h2>
-  <p>בראש המסך יש את השדה <span class="screen">חפש מוצר לפי שם...</span>. מקלידים, והרשימה מתעדכנת תוך כדי הקלדה.</p>
+  <h2>סריקת ברקוד במצלמה</h2>
+  <p>בתוך שדה החיפוש יש אייקון ברקוד. לוחצים עליו ומכוונים את הברקוד שעל המוצר למסגרת. המוצר מופיע מיד, ואפשר לספור.</p>
   <ul>
-    <li>מספיק חלק מהשם. למשל, "שוקו" מוצא כל מוצר שיש בשם שלו "שוקו", כולל "שוקולד".</li>
-    <li>יותר מדי תוצאות? מוסיפים עוד מילה מהשם, באותו סדר שבו היא כתובה. למשל: "שוקו תנובה".</li>
-    <li>החיפוש עובר על כל המוצרים בעסק, גם על אלה שעוד לא מוצגים ברשימה.</li>
+    <li>בפעם הראשונה הטלפון שואל אם לאפשר גישה למצלמה. מאשרים.</li>
+    <li>גם כשבקופה הקוד רשום קצר יותר, בלי האפסים או רק הסוף שלו, הסריקה מוצאת את המוצר.</li>
   </ul>
 </div></section>
 
 <section><div class="num">2</div><div>
-  <h2>חיפוש לפי ברקוד או קוד פריט</h2>
-  <p>באותו שדה אפשר להקליד את המספר שעל המוצר, או את קוד הפריט מהקופה.</p>
-  <ul>
-    <li>אפשר גם רק חלק מהמספר, למשל 4–5 הספרות האחרונות.</li>
-    <li>אם המספר מתחיל באפסים, מקלידים אותו בלי האפסים שבהתחלה.</li>
-  </ul>
-  <p class="note">את המספר מקלידים ביד. סריקה במצלמה עדיין לא זמינה.</p>
+  <h2>הסריקה לא מצאה? משייכים פעם אחת</h2>
+  <p>מופיע <span class="screen">לא נמצא מוצר עם הברקוד הזה</span>, אבל המוצר קיים? לוחצים <span class="screen">שיוך הברקוד למוצר קיים</span>, מחפשים את המוצר לפי השם, לוחצים <span class="screen">בחירה</span> ואז <span class="screen">שיוך</span>. מהסריקה הבאה המוצר נמצא מיד.</p>
+  <p class="note">השיוך מחליף את הקוד הקודם של המוצר. רק אם המוצר באמת לא קיים, לוחצים <span class="screen">+ הוספת מוצר חדש</span>.</p>
 </div></section>
 
 <section><div class="num">3</div><div>
-  <h2>כמה מוצרים עם אותו שם</h2>
-  <p>כשכמה מוצרים נקראים אותו דבר, מופיע אחרי השם מספר בסוגריים. זה קוד הפריט שלו.</p>
-  <div class="example">לוח שנה <b>(113681989)</b> &nbsp;·&nbsp; לוח שנה <b>(113681996)</b></div>
-  <p style="margin-top:6px">משווים את המספר למספר שעל המוצר, או פשוט מחפשים לפי המספר.</p>
+  <h2>חיפוש בהקלדה: שם, ברקוד או קוד פריט</h2>
+  <p>מקלידים בשדה <span class="screen">חפש מוצר לפי שם...</span>, והרשימה מתעדכנת תוך כדי הקלדה.</p>
+  <ul>
+    <li>מספיק חלק מהשם. "שוקו" מוצא גם "שוקולד". יותר מדי תוצאות? מוסיפים מילה: "שוקו תנובה".</li>
+    <li>אפשר להקליד גם מספר: ברקוד או קוד פריט מהקופה, ואפילו רק חלק ממנו. אפסים בהתחלה לא משנים.</li>
+  </ul>
 </div></section>
 
 <section><div class="num">4</div><div>
+  <h2>כמה מוצרים עם אותו שם</h2>
+  <p>כשכמה מוצרים נקראים אותו דבר, מופיע אחרי השם מספר בסוגריים. זה קוד הפריט שלו.</p>
+  <div class="example">לוח שנה <b>(113681989)</b> &nbsp;·&nbsp; לוח שנה <b>(113681996)</b></div>
+  <p style="margin-top:6px">הכי פשוט: סורקים את הברקוד ולא בוחרים לפי השם.</p>
+</div></section>
+
+<section><div class="num">5</div><div>
   <h2>"הצג עוד מוצרים"</h2>
   <p>כדי שהטלפון יעבוד מהר, הרשימה מציגה 150 מוצרים בכל פעם. בתחתית יש את הכפתור <span class="screen">הצג עוד מוצרים</span>, שמוסיף עוד 150. בדרך כלל מהר יותר לחפש.</p>
 </div></section>
 
-<section><div class="num">5</div><div>
+<section><div class="num">6</div><div>
   <h2>לא מצאתם?</h2>
   <ul>
-    <li>מנסים חלק קצר יותר מהשם, או מחפשים לפי הברקוד.</li>
+    <li>מנסים חלק קצר יותר מהשם, או סורקים את הברקוד.</li>
     <li>עדיין מופיע <span class="screen">לא נמצא מוצר</span>? לוחצים על <span class="screen">+ הוספת מוצר חדש</span>. מה שהקלדתם בחיפוש כבר יופיע כשם המוצר. ממלאים כמות ויחידת מידה ושומרים.</li>
   </ul>
 </div></section>

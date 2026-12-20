@@ -1,6 +1,10 @@
 // Login, logout, internal email, and the shared top bar + menu.
 import { supabase, fetchSession, saveSlug, getSavedSlug, loginUrl } from "./supabase.js";
 import { setupLogo } from "./logo.js";
+import { initPwa, onInstallChange, startInstall } from "./pwa.js";
+
+// Every page loads this module, so the service worker is registered everywhere.
+initPwa();
 
 const WRONG_DETAILS = "שם משתמש או סיסמה שגויים";
 const NO_NETWORK = "אין חיבור לאינטרנט. נסו שוב.";
@@ -12,6 +16,8 @@ const ICON_MENU =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
 const ICON_ADMIN =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg>';
+const ICON_INSTALL =
+  '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></svg>';
 const ICON_LOGOUT =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/></svg>';
 
@@ -93,6 +99,8 @@ export async function initLoginPage() {
   const params = new URLSearchParams(location.search);
   const welcome = params.has("welcome");
   const linkError = linkErrorFromHash();
+
+  setupInstallCard();
 
   const slugFromLink = clean(params.get("b") || "");
   if (slugFromLink) {
@@ -226,6 +234,24 @@ export function renderTopbar({ profile, business }, { variant = "products" } = {
     li.append(link);
     list.append(li);
   }
+  // "התקנת האפליקציה": only while the phone can install and the app is not installed yet
+  const installLi = document.createElement("li");
+  const install = document.createElement("button");
+  install.type = "button";
+  install.className = "menu__item";
+  install.innerHTML = ICON_INSTALL;
+  install.append(document.createTextNode("התקנת האפליקציה"));
+  install.addEventListener("click", () => {
+    setOpen(false);
+    startInstall();
+  });
+  installLi.append(install);
+  installLi.hidden = true;
+  list.append(installLi);
+  onInstallChange((kind) => {
+    installLi.hidden = !kind;
+  });
+
   const logoutLi = document.createElement("li");
   const logout = document.createElement("button");
   logout.type = "button";
@@ -273,4 +299,14 @@ export function addAdminNavItem(currentPage) {
     link.setAttribute("aria-current", "page");
   }
   nav.append(link);
+}
+
+// Login page: the "Countit on your phone" card (Should 29)
+function setupInstallCard() {
+  const card = document.getElementById("install-card");
+  if (!card) return;
+  card.querySelector("#install-button").addEventListener("click", startInstall);
+  onInstallChange((kind) => {
+    card.hidden = !kind;
+  });
 }
