@@ -1,7 +1,7 @@
 // Export a count to an Excel file (Should 28, ADR-34). Owner only, built in the browser.
 // Sheet "ספירה": every product of the business, in the import columns (so it can be imported back)
 // plus last counted by, last update and stock value. Sheet "סיכום": per group and in total.
-import { supabase } from "./supabase.js";
+import { supabase, fetchPrices } from "./supabase.js";
 import { loadCategories, groupCategories } from "./categories.js";
 import { toast } from "./logo.js";
 import { activeFields } from "./product-fields.js";
@@ -33,7 +33,8 @@ async function loadExportData(countId) {
   const [products, prices, items, profiles, categories] = await Promise.all([
     fetchAll(() => supabase.from("products")
       .select("id, name, unit, category, subcategory, size_description, barcode, notes, extra_fields")),
-    fetchAll(() => supabase.from("product_prices").select("product_id, purchase_price, sale_price"), "product_id"),
+    // Export is the owner's: both prices through owner_product_prices() (ADR-46)
+    fetchPrices(true),
     fetchAll(() => supabase.from("count_items")
       .select("product_id, quantity, last_counted_by, updated_at").eq("count_id", countId), "product_id"),
     fetchAll(() => supabase.from("profiles").select("id, display_name")),

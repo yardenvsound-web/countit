@@ -1,10 +1,10 @@
 // New product form: validation, "name already exists" warning, and saving.
 // A product created with a quantity is also its first count (spec/ARCHITECTURE.md assumption 4).
-import { supabase, fetchAll } from "./supabase.js";
+import { supabase, fetchAll, savePrices } from "./supabase.js";
 import {
   ICON_WARNING, renderProductFields, loadUnits, fillUnits, fillCategories,
   readProductFields, validateProduct, parseQuantity, normalizeName,
-  clearErrorsOnInput, setupStepper, readPrices, readExtraFields,
+  clearErrorsOnInput, setupStepper, readPrices, readExtraFields, priceMode, hasPriceValue,
 } from "./product-form.js";
 import { activeFields } from "./product-fields.js";
 import { loadCategories } from "./categories.js";
@@ -14,9 +14,8 @@ const $ = (id) => document.getElementById(id);
 
 export async function initNewProductPage(session) {
   const form = $("product-form");
-  const isOwner = session.profile.role === "owner";
   renderProductFields($("product-fields"), PREFIX, {
-    withQuantity: true, withPrices: isOwner, extraFields: activeFields(session.business),
+    withQuantity: true, prices: priceMode(session), extraFields: activeFields(session.business),
   });
   clearErrorsOnInput(form, PREFIX);
   setupStepper(form, PREFIX);
@@ -129,12 +128,12 @@ async function saveProduct({ profile, business }, fields, quantity, prices) {
     .single();
   if (error) return { ok: false };
 
-  // Owner only: prices go to their own table (second step; the product already exists)
+  // Prices go to their own table (second step; the product already exists).
+  // Owner: both prices. Employee: sale price only, when the owner allows it (ADR-46).
   let pricesFailed = false;
-  if (prices && (prices.purchase_price !== null || prices.sale_price !== null)) {
-    const { error: priceError } = await supabase.from("product_prices")
-      .insert({ product_id: product.id, business_id: business.id, ...prices });
-    pricesFailed = Boolean(priceError);
+  if (hasPriceValue(prices)) {
+    const saved = await savePrices({ productId: product.id, businessId: business.id, prices, exists: false });
+    pricesFailed = !saved;
   }
 
   // First count of the new product in the current count

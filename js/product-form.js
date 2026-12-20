@@ -5,7 +5,8 @@ import { groupCategories } from "./categories.js";
 export const ICON_WARNING =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>';
 
-// Owner-only price fields: [id suffix / column, label].
+// Price fields: [id suffix / column, label]. The owner gets both; an employee only the sale price,
+// and only when the owner allows it (priceMode, ADR-46).
 // Text with a decimal keypad (not type="number"): "12,90" is accepted and letters show an error
 // instead of being silently dropped.
 const PRICE_FIELDS = [
@@ -14,6 +15,12 @@ const PRICE_FIELDS = [
 ];
 const MAX_PRICE = 1000000;
 const MAX_FIELD_VALUE = 200; // same limit as js/product-fields.js
+
+// Which price fields this user gets: "all" (owner), "sale" (employee, when the owner allows) or "none"
+export function priceMode({ profile, business }) {
+  if (profile.role === "owner") return "all";
+  return business.show_prices_to_employees ? "sale" : "none";
+}
 
 // Optional text fields: [id suffix, label, maxlength]
 const OPTIONAL_FIELDS = [
@@ -25,9 +32,9 @@ const OPTIONAL_FIELDS = [
 
 // Builds the product fields inside `container`. Ids are prefixed so two forms can share a page.
 // withQuantity: the new-product form also asks for the starting quantity.
-// withPrices: owner only. Prices live in product_prices, which RLS hides from employees.
+// prices: "all" | "sale" | "none" (see priceMode). Prices live in product_prices (ADR-46).
 // extraFields: the business's active product fields (Should 24), shown after the barcode.
-export function renderProductFields(container, prefix, { withQuantity = false, withPrices = false, extraFields = [] } = {}) {
+export function renderProductFields(container, prefix, { withQuantity = false, prices: mode = "none", extraFields = [] } = {}) {
   const id = (name) => `${prefix}-${name}`;
   const errorId = (name) => `${prefix}-${name}-error`;
 
@@ -53,15 +60,15 @@ export function renderProductFields(container, prefix, { withQuantity = false, w
           ${name === "barcode" ? 'dir="ltr" inputmode="numeric"' : ""}>
       </div>`).join("");
 
-  const prices = withPrices
-    ? PRICE_FIELDS.map(([name, label]) => `
+  const prices = PRICE_FIELDS
+    .filter(([name]) => mode === "all" || (mode === "sale" && name === "sale_price"))
+    .map(([name, label]) => `
       <div class="field">
         <label for="${id(name)}">${label}</label>
         <input id="${id(name)}" name="${name}" type="text" maxlength="12"
           dir="ltr" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-describedby="${errorId(name)}">
         <p class="field-error" id="${errorId(name)}" role="alert"></p>
-      </div>`).join("")
-    : "";
+      </div>`).join("");
 
   container.innerHTML = `
     <div class="field">
@@ -359,14 +366,20 @@ export function parsePrice(raw) {
     : NaN;
 }
 
-// Reads the price fields; null when the form has none (employees)
+// Reads the price fields that are in the form; null when it has none.
+// An employee's form has only sale_price, so purchase_price is never sent by an employee.
 export function readPrices(form, prefix) {
-  const input = (name) => form.querySelector(`#${prefix}-${name}`);
-  if (!input("purchase_price")) return null;
-  return {
-    purchase_price: parsePrice(input("purchase_price").value),
-    sale_price: parsePrice(input("sale_price").value),
-  };
+  const prices = {};
+  for (const [name] of PRICE_FIELDS) {
+    const input = form.querySelector(`#${prefix}-${name}`);
+    if (input) prices[name] = parsePrice(input.value);
+  }
+  return Object.keys(prices).length ? prices : null;
+}
+
+// True when at least one price field has a value
+export function hasPriceValue(prices) {
+  return Boolean(prices) && Object.values(prices).some((value) => value !== null);
 }
 
 export function fillPrices(form, prefix, row) {
@@ -422,7 +435,7 @@ export function validateProduct(form, prefix, fields, { quantityRaw } = {}) {
   if (!fields.unit) errors.push(["unit", "יש לבחור יחידת מידה"]);
   const prices = readPrices(form, prefix);
   for (const [name] of PRICE_FIELDS) {
-    if (prices && Number.isNaN(prices[name])) errors.push([name, "יש להזין מחיר תקין (0 ומעלה)"]);
+    if (prices && name in prices && Number.isNaN(prices[name])) errors.push([name, "יש להזין מחיר תקין (0 ומעלה)"]);
   }
 
   for (const name of ["name", "quantity", "unit", "purchase_price", "sale_price"]) {

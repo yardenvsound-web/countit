@@ -86,6 +86,30 @@ export async function loadSession({ ownerOnly = false } = {}) {
 // Reads all rows of a table, 1000 at a time (Supabase returns at most 1000 per request).
 // After a full first page, the next pages are read a few at a time in parallel, so a
 // business with ~21,000 products loads in a few round trips instead of 21 (ADR-37).
+// Prices this user may read (ADR-46): the owner gets both through owner_product_prices();
+// an employee reads the sale price only, and RLS returns rows only when the owner allows it.
+export function fetchPrices(isOwner) {
+  return isOwner
+    ? fetchAll(() => supabase.rpc("owner_product_prices"), "product_id")
+    : fetchAll(() => supabase.from("product_prices").select("product_id, sale_price"), "product_id");
+}
+
+// Saves the price fields of one product. Update when a row exists, otherwise insert; an insert that
+// meets a row someone else just added becomes an update. No upsert: once purchase_price is hidden
+// from direct reads, an upsert that sets it is refused (ADR-46). Returns the saved row, or null.
+export async function savePrices({ productId, businessId, prices, exists }) {
+  const update = () => supabase.from("product_prices").update(prices)
+    .eq("product_id", productId).select("product_id, sale_price");
+  let result = exists
+    ? await update()
+    : await supabase.from("product_prices").insert({ product_id: productId, business_id: businessId, ...prices })
+      .select("product_id, sale_price");
+  if (!exists && result.error?.code === "23505") result = await update();
+  if (result.error || !result.data?.length) return null;
+  // purchase_price is not returned (not readable directly); the owner's value is what was sent
+  return "purchase_price" in prices ? { ...result.data[0], purchase_price: prices.purchase_price } : result.data[0];
+}
+
 export async function fetchAll(query, orderColumn = "id") {
   const PAGE = 1000;
   const PARALLEL = 6;

@@ -1,10 +1,10 @@
 // Product list: load, search, quantity entry + save (with history and the
 // "already counted" alert), the edit dialog, and live updates (Supabase Realtime, ADR-39).
-import { supabase, fetchAll } from "./supabase.js";
+import { supabase, fetchAll, fetchPrices, savePrices } from "./supabase.js";
 import {
   ICON_WARNING, renderProductFields, loadUnits, fillUnits, fillCategories, readProductFields,
   fillProductFields, validateProduct, setFieldError, clearErrorsOnInput, parseQuantity, normalizeName, formatQuantity,
-  readPrices, fillPrices, formatPrice, readExtraFields,
+  readPrices, fillPrices, formatPrice, readExtraFields, priceMode, hasPriceValue,
 } from "./product-form.js";
 import { activeFields, extraValues } from "./product-fields.js";
 import { canScan, setupScanner, barcodeKey } from "./scanner.js";
@@ -95,8 +95,8 @@ async function loadData({ keepView = false } = {}) {
         .select("product_id, quantity, version, last_counted_by, updated_at")
         .eq("count_id", business.current_count_id), "product_id"),
       fetchAll(() => supabase.from("profiles").select("id, display_name")),
-      // Employees get rows only when the owner turned on "employees see prices" (RLS decides)
-      fetchAll(() => supabase.from("product_prices").select("product_id, purchase_price, sale_price"), "product_id"),
+      // Owner: both prices. Employee: sale price only, and only when the owner allows it (ADR-46)
+      fetchPrices(state.session.profile.role === "owner"),
       // Without the category list the page still works, just without the filter row
       loadCategories().catch(() => []),
     ]);
@@ -1003,9 +1003,8 @@ let returnFocusTo = null;
 function setupEditDialog() {
   const dialog = $("edit-dialog");
   const form = $("edit-form");
-  const isOwner = state.session.profile.role === "owner";
   renderProductFields($("edit-fields"), EDIT_PREFIX, {
-    withPrices: isOwner, extraFields: activeFields(state.session.business),
+    prices: priceMode(state.session), extraFields: activeFields(state.session.business),
   });
   clearErrorsOnInput(form, EDIT_PREFIX);
 
@@ -1054,19 +1053,17 @@ function setupEditDialog() {
     const id = editingId;
     state.products.set(id, data[0]);
 
-    // Owner only: prices are a second step in their own table
+    // Prices are a second step in their own table. Owner: both. Employee: sale price only (ADR-46)
     const prices = readPrices(form, EDIT_PREFIX);
     const hadPrices = state.prices.has(id);
-    if (prices && (hadPrices || prices.purchase_price !== null || prices.sale_price !== null)) {
-      const { data: priceRows, error: priceError } = await supabase.from("product_prices")
-        .upsert({ product_id: id, business_id: state.session.business.id, ...prices })
-        .select("product_id, purchase_price, sale_price");
-      if (priceError || !priceRows?.length) {
+    if (prices && (hadPrices || hasPriceValue(prices))) {
+      const saved = await savePrices({ productId: id, businessId: state.session.business.id, prices, exists: hadPrices });
+      if (!saved) {
         rerenderCard(id);
-        errorBox.textContent = "פרטי המוצר נשמרו, המחירים לא. נסו לשמור שוב.";
+        errorBox.textContent = "פרטי המוצר נשמרו, המחיר לא. נסו לשמור שוב.";
         return;
       }
-      state.prices.set(id, priceRows[0]);
+      state.prices.set(id, { ...state.prices.get(id), ...saved });
     }
 
     rerenderCard(id);
