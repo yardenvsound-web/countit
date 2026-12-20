@@ -6,7 +6,7 @@ import { supabase, siteBaseUrl } from "./supabase.js";
 import { API_BASE_URL } from "./config.js";
 import { countUpdatesByUser, loadStockExtremes, loadCountByPerson, loadSummary } from "./summary.js";
 import { initBlocking } from "./admin-blocking.js";
-import { formatQuantity } from "./product-form.js";
+import { formatQuantity, unitText } from "./product-form.js";
 import { initCategories } from "./admin-categories.js";
 import { initProductFields } from "./admin-fields.js";
 import { initImport } from "./import.js";
@@ -454,33 +454,34 @@ function initEmployees({ business, profile }) {
   loadEmployees();
 }
 
-// ---------- "Employees see prices" switch ----------
-function initPricesSwitch({ business }) {
-  const button = $("prices-switch");
-  const word = $("prices-switch-word");
-  const errorBox = $("prices-switch-error");
+// ---------- Business on/off settings: a switch saved to one boolean column of `businesses` ----------
+// idPrefix: "<idPrefix>-switch", "-switch-word" and "-switch-error" in admin.html
+function initBusinessSwitch(business, idPrefix, column) {
+  const button = $(`${idPrefix}-switch`);
+  const word = $(`${idPrefix}-switch-word`);
+  const errorBox = $(`${idPrefix}-switch-error`);
 
   function show(on) {
     button.setAttribute("aria-checked", String(on));
     word.textContent = on ? "פעיל" : "כבוי";
   }
-  show(Boolean(business.show_prices_to_employees));
+  show(Boolean(business[column]));
 
   button.addEventListener("click", async () => {
-    const next = !business.show_prices_to_employees;
+    const next = !business[column];
     errorBox.textContent = "";
     show(next);
     button.disabled = true;
     const { data, error } = await supabase.from("businesses")
-      .update({ show_prices_to_employees: next })
+      .update({ [column]: next })
       .eq("id", business.id)
-      .select("show_prices_to_employees");
+      .select(column);
     button.disabled = false;
     if (error || !data?.length) {
-      show(business.show_prices_to_employees);
+      show(Boolean(business[column]));
       errorBox.textContent = "ההגדרה לא נשמרה. בדקו את החיבור ונסו שוב.";
     } else {
-      business.show_prices_to_employees = next;
+      business[column] = next;
     }
     button.focus();
   });
@@ -544,7 +545,8 @@ function initStockChart({ business }) {
     list.replaceChildren(...rows.map((row) => {
       const li = document.createElement("li");
       li.className = "bar-row";
-      const amount = `${formatQuantity(row.quantity)} ${row.unit}`;
+      const unit = unitText(row.unit, business);
+      const amount = [formatQuantity(row.quantity), unit].filter(Boolean).join(" ");
       const shortage = row.quantity < 0;
       li.title = `${row.name}: ${amount}${shortage ? " (חוסר)" : ""}`;
 
@@ -567,7 +569,7 @@ function initStockChart({ business }) {
       number.className = "number";
       number.dir = "ltr";
       number.textContent = formatQuantity(row.quantity);
-      value.append(number, ` ${row.unit}`);
+      value.append(number, unit ? ` ${unit}` : "");
       if (shortage) {
         const badge = document.createElement("span");
         badge.className = "badge badge--shortage";
@@ -762,7 +764,9 @@ export function initAdminPage(session) {
   initLogoRow(session);
   initNewCount(session);
   initEmployees(session);
-  initPricesSwitch(session);
+  // "Employees see and update the sale price" (ADR-46) and "no unit of measure" (ADR-47)
+  initBusinessSwitch(session.business, "prices", "show_prices_to_employees");
+  initBusinessSwitch(session.business, "unit", "hide_unit");
   initCategories(session);
   initProductFields(session);
   initSummaryTable(session);

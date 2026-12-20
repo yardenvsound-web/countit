@@ -5,6 +5,7 @@ import {
   ICON_WARNING, renderProductFields, loadUnits, fillUnits, fillCategories, readProductFields,
   fillProductFields, validateProduct, setFieldError, clearErrorsOnInput, parseQuantity, normalizeName, formatQuantity,
   readPrices, fillPrices, formatPrice, readExtraFields, priceMode, hasPriceValue,
+  showUnit, unitText,
 } from "./product-form.js";
 import { activeFields, extraValues } from "./product-fields.js";
 import { canScan, setupScanner, barcodeKey } from "./scanner.js";
@@ -254,7 +255,7 @@ function buildCard(product) {
     nameButton.addEventListener("click", () => openEditDialog(product.id, nameButton));
     info.append(nameButton);
   }
-  info.append(text("p", "text-small", `יחידה: ${product.unit}`));
+  if (showUnit(state.session.business)) info.append(text("p", "text-small", `יחידה: ${product.unit}`));
 
   const extra = [product.subcategory, product.size_description].filter(Boolean).join(" · ");
   if (extra) info.append(text("p", "text-small product-card__extra", extra));
@@ -415,7 +416,8 @@ function buildEditor(product, card) {
     number.textContent = formatQuantity(quantity);
     alertText.innerHTML = ICON_WARNING;
     const body = document.createElement("span");
-    body.append(`המוצר כבר נספר על ידי ${who}, `, number, ` ${product.unit}`);
+    const unit = unitText(product.unit, state.session.business);
+    body.append(`המוצר כבר נספר על ידי ${who}, `, number, unit ? ` ${unit}` : "");
     if (quantity < 0) body.append(" (חוסר)");
     body.append(". להוסיף את הספירה שלך?");
     alertText.append(body);
@@ -923,7 +925,8 @@ function setupLinkDialog() {
       const info = document.createElement("span");
       info.className = "block-row__info";
       info.append(text("span", "block-row__name", product.name));
-      const caption = text("span", "caption", [product.unit, product.barcode].filter(Boolean).join(" · "));
+      const caption = text("span", "caption",
+        [unitText(product.unit, state.session.business), product.barcode].filter(Boolean).join(" · "));
       caption.dir = "auto";
       info.append(caption);
       button.append(info, text("span", "link-row__action", "בחירה"));
@@ -1004,6 +1007,7 @@ function setupEditDialog() {
   const dialog = $("edit-dialog");
   const form = $("edit-form");
   renderProductFields($("edit-fields"), EDIT_PREFIX, {
+    withUnit: showUnit(state.session.business),
     prices: priceMode(state.session), extraFields: activeFields(state.session.business),
   });
   clearErrorsOnInput(form, EDIT_PREFIX);
@@ -1026,6 +1030,8 @@ function setupEditDialog() {
       extra_fields: readExtraFields(form, state.products.get(editingId)?.extra_fields),
     };
     if (!validateProduct(form, EDIT_PREFIX, fields)) return;
+    // No unit field (hidden units, ADR-47): the stored unit stays as it is
+    if (fields.unit === undefined) delete fields.unit;
 
     const saveButton = $("edit-save");
     const errorBox = $("edit-error");
@@ -1078,9 +1084,10 @@ async function openEditDialog(productId, opener) {
   if (!product || product.is_blocked) return;
 
   const form = $("edit-form");
-  let units;
+  const withUnit = Boolean(form.querySelector(`#${EDIT_PREFIX}-unit`));
+  let units = [];
   try {
-    units = await loadUnits();
+    if (withUnit) units = await loadUnits();
   } catch {
     showPageError("אין חיבור לאינטרנט. נסו לרענן את הדף.");
     return;
@@ -1090,7 +1097,7 @@ async function openEditDialog(productId, opener) {
   returnFocusTo = opener;
   fillProductFields(form, EDIT_PREFIX, product);
   fillPrices(form, EDIT_PREFIX, state.prices.get(productId));
-  fillUnits(form.querySelector(`#${EDIT_PREFIX}-unit`), units, product.unit);
+  if (withUnit) fillUnits(form.querySelector(`#${EDIT_PREFIX}-unit`), units, product.unit);
   fillCategories(form.querySelector(`#${EDIT_PREFIX}-category`), [...state.products.values()], state.categories);
   for (const name of ["name", "unit", "purchase_price", "sale_price"]) setFieldError(form, EDIT_PREFIX, name, "");
   $("edit-error").textContent = "";

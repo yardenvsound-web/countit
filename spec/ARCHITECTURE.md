@@ -44,6 +44,7 @@ Supabase: מסד Postgres, Supabase Auth למשתמשים, Supabase Storage לל
 | logo_path | text, ריק מותר | נתיב הלוגו ב-Storage |
 | current_count_id | uuid, מפנה ל-counts | הספירה הפעילה |
 | show_prices_to_employees | boolean | ברירת מחדל false. האם עובדים רואים מחירים (Must 22) |
+| hide_unit | boolean | ברירת מחדל false. עסק בלי יחידת מידה (Should 30, ADR-47) |
 | business_type | text, ריק מותר | `grocery`, `nursery`, `bakery`, `hardware` או `other`. נבחר בהרשמה (Should 26). ריק = "אחר" |
 | product_fields | jsonb, ברירת מחדל `[]` | שדות המוצר של העסק (Should 24): רשימה של `{ "id": "f_ab12cd", "name": "ספק", "active": true }`, לפי הסדר. עד 10 פעילים. `active: false` = מוסתר. אין מחיקה (ADR-42) |
 | created_at | timestamptz | |
@@ -252,7 +253,7 @@ Supabase: מסד Postgres, Supabase Auth למשתמשים, Supabase Storage לל
 
 | טבלה | קריאה | הוספה | עדכון | מחיקה |
 |---|---|---|---|---|
-| businesses | העסק שלי | אף אחד מהדפדפן. רק ה-trigger של ההרשמה, או ידנית | בעל העסק: name, logo_path, current_count_id, show_prices_to_employees, product_fields | אף אחד |
+| businesses | העסק שלי | אף אחד מהדפדפן. רק ה-trigger של ההרשמה, או ידנית | בעל העסק: name, logo_path, current_count_id, show_prices_to_employees, product_fields, hide_unit | אף אחד |
 | profiles | משתמשי העסק שלי | רק הפונקציה (service_role) וה-trigger של ההרשמה | רק הפונקציה | אף אחד |
 | products | העסק שלי | כל משתמש בעסק | כל משתמש, רק אם המוצר לא חסום ולא נחסם בעדכון. בעל העסק: תמיד, כולל is_blocked | אף אחד |
 | product_prices | בעל העסק: שני המחירים, דרך הפונקציה `owner_product_prices()`. עובד: רק `sale_price`, ורק אם show_prices_to_employees של העסק true. `purchase_price` לא נקרא ישירות על ידי אף משתמש מחובר (הרשאת עמודות, ADR-46) | בעל העסק. עובד: רק מחיר מכירה, כש-show_prices_to_employees true ובמוצר לא חסום | אותו כלל כמו הוספה. trigger `guard_purchase_price` דוחה שינוי של מחיר קנייה ממי שאינו בעל העסק | אף אחד |
@@ -344,6 +345,7 @@ Supabase: מסד Postgres, Supabase Auth למשתמשים, Supabase Storage לל
 │   ├── product-fields.sql  השדות product_fields ו-extra_fields והרשאת העדכון (Milestone 10)
 │   ├── employee-sale-price.sql       עובד שומר מחיר מכירה, owner_product_prices() ו-guard_purchase_price (Milestone 12)
 │   ├── employee-sale-price-hide.sql  הסתרת purchase_price מקריאה ישירה. רץ רק אחרי שהאתר החדש באוויר (Milestone 12)
+│   ├── hide-unit.sql            עמודת businesses.hide_unit והרשאת העדכון שלה (Milestone 13)
 │   ├── signup.sql        ה-trigger שפותח עסק אחרי אישור מייל
 │   └── seed.sql          נתוני דמה
 ├── package.json          "type": "module"
@@ -608,3 +610,8 @@ Supabase: מסד Postgres, Supabase Auth למשתמשים, Supabase Storage לל
 **הקשר:** (20.12.2026, Milestone 12) במשתלה "עלה ופרח" העובדים צריכים להשלים מחירי מכירה תוך כדי ספירה, ומחיר הקנייה צריך להישאר רק אצל בעל העסק. עד עכשיו עובד קרא את כל השורה ב-`product_prices` כשהמתג דלק, ורק בעל העסק כתב. RLS מגביל שורות ולא עמודות.
 **החלטה:** (1) `select` על `product_prices` מותר ל-`authenticated` רק בעמודות `product_id`, `business_id`, `sale_price`, `updated_at`. אף משתמש מחובר לא קורא `purchase_price` ישירות. (2) בעל העסק קורא את שני המחירים דרך `owner_product_prices()` (`SECURITY DEFINER`, מחזירה ריק למי שאינו בעל העסק). `fetchPrices` ב-`js/supabase.js` בוחר את הדרך לפי התפקיד, וגם הייצוא משתמש בה. (3) מדיניות חדשות `product_prices_insert_employee` ו-`product_prices_update_employee`: עובד כותב כשהמתג דולק ובמוצר לא חסום. (4) trigger `guard_purchase_price`: מי שאינו בעל העסק לא קובע ולא משנה מחיר קנייה (וגם לא מזהה מוצר או עסק בשורה קיימת). (5) שמירה ב-`savePrices`: עדכון כשיש שורה, הוספה כשאין, ובלי `upsert`, כי `upsert` שמעדכן `purchase_price` דורש הרשאת קריאה עליו. ההחזרה מבקשת רק `product_id, sale_price`. (6) השינוי במסד בשני קבצים: `db/employee-sale-price.sql` עובד גם עם האתר הישן, ורץ בבנייה. `db/employee-sale-price-hide.sql` (ההסתרה) רץ רק אחרי שהאתר החדש באוויר, כי האתר הישן קורא `purchase_price` ישירות והיה נשבר. (7) המתג נקרא "עובדים רואים ומעדכנים מחיר מכירה". העמודה נשארת `show_prices_to_employees`.
 **השלכות:** כל קוד חדש שקורא מחירים צריך לעבור דרך `fetchPrices`, ולא לבקש `purchase_price` מהטבלה. ייבוא (בעל העסק) ממשיך להוסיף שורות עם שני המחירים. שינויי מחיר של עובד לא נשמרים בהיסטוריה. נבדק במסד בטרנזקציה שבוטלה על עסק הדמה `eliyahu`, כולל ההסתרה: עובד קורא מחיר מכירה, נדחה בקריאה ובשינוי של מחיר קנייה, נדחה כשהמתג כבוי ובמוצר חסום, ומחיר הקנייה נשמר כשהוא משנה מחיר מכירה. בעל העסק קורא ומעדכן את שניהם. בדפדפן בעסק הדמה `carmel`: עובד הוסיף ושינה מחיר מכירה בעריכה ובמוצר חדש (נשאר שם המוצר "בדיקת מחיר עובד M12"), ובעל העסק ראה ועדכן את שני המחירים.
+
+### ADR-47: יחידת מידה מוסתרת לכל עסק, ונשמרת "יחידות"
+**הקשר:** (20.12.2026, Milestone 13) במשתלה "עלה ופרח" העובדים בחרו "ליטר" בכל המוצרים, כי הם חשבו על גודל העציץ, אבל הם סופרים עציצים. יחידת מידה היא שדה חובה (`products.unit not null`) ומוצגת בכל מסך. עסקים אחרים צריכים אותה.
+**החלטה:** (1) עמודה חדשה `businesses.hide_unit` (ברירת מחדל `false`), ו-`grant update (hide_unit)`. מדיניות `businesses_update_owner` הקיימת מגבילה את העדכון לבעל העסק. (2) `products.unit` נשאר חובה: כשהמתג דולק, מוצר חדש נשמר כ-`DEFAULT_UNIT` ("יחידות", ב-`js/product-form.js`, משותף גם לייבוא). (3) הטופס לא בונה את שדה היחידה (`withUnit: false`), ובעריכה `unit` לא נשלח, כך שהיחידה השמורה לא משתנה. (4) כל תצוגה של יחידה עוברת דרך `unitText(unit, business)`, שמחזירה מחרוזת ריקה כשהמתג דולק: כרטיס המוצר, "כבר נספר", "כבר יש מוצר בשם", שיוך ברקוד, רשימת החסימה, גרף המלאי והסיכום. (5) הייצוא והייבוא לא משתנים. (6) המתג משתמש ב-`initBusinessSwitch` ב-`js/admin.js`, יחד עם מתג המחירים. (7) תוספת בלבד במסד: האתר הישן לא קורא את העמודה, ולכן שלב אחד מספיק.
+**השלכות:** יחידות שמורות לא מומרות אוטומטית. המרה של מוצרים קיימים (למשל מ"ליטר" ל"יחידות") היא עדכון נפרד במסד, לכל עסק, באישור המשתמש ואחרי גיבוי. קוד חדש שמציג יחידה צריך להשתמש ב-`unitText`.

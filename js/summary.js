@@ -5,6 +5,7 @@
 // Also: the current-count summary (products counted out of all, and per person).
 // Also: the stock chart (most / least quantity in the current count, ADR-26).
 import { supabase, fetchAll } from "./supabase.js";
+import { unitText } from "./product-form.js";
 
 // All history rows (who counted which product) of the given count, page by page
 async function fetchEntries(countId) {
@@ -101,7 +102,8 @@ function byName(a, b) {
 //   currentEntries: count_entries of the current count: [{ user_id }]
 //   currentItems / previousItems: count_items: [{ product_id, quantity }]; previousItems null = no previous count
 //   people: [{ id, display_name, role }]
-export function buildSummary({ products, weekEntries, currentEntries, currentItems, previousItems, previousCount, people, countId, now = new Date() }) {
+// business: only for hiding the unit word (ADR-47)
+export function buildSummary({ products, weekEntries, currentEntries, currentItems, previousItems, previousCount, people, countId, business = null, now = new Date() }) {
   const startOfToday = new Date(now);
   startOfToday.setHours(0, 0, 0, 0);
   const byId = new Map(products.map((p) => [p.id, p]));
@@ -169,7 +171,8 @@ export function buildSummary({ products, weekEntries, currentEntries, currentIte
         items: fell.length
           ? fell.map(({ product, was, now: current }) => ({
             name: product.name,
-            detail: `${formatNumber(was)} ← ${formatNumber(current)} ${product.unit}${current < 0 ? " (חוסר)" : ""}`,
+            detail: [`${formatNumber(was)} ← ${formatNumber(current)}`, unitText(product.unit, business)]
+              .filter(Boolean).join(" ") + (current < 0 ? " (חוסר)" : ""),
           }))
           : null,
       };
@@ -217,6 +220,6 @@ export async function loadSummary(business, now = new Date()) {
 
   return buildSummary({
     products, weekEntries, currentEntries, currentItems, previousItems, previousCount,
-    people: people.data, countId, now,
+    people: people.data, countId, business, now,
   });
 }

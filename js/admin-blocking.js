@@ -2,7 +2,7 @@
 // Without a search only the blocked products are shown; with a search, the first 50 matches.
 // Blocking is protected in the database (RLS): employees cannot block, unblock or count a blocked product.
 import { supabase, fetchAll } from "./supabase.js";
-import { normalizeName } from "./product-form.js";
+import { normalizeName, unitText } from "./product-form.js";
 import { toast } from "./logo.js";
 
 const $ = (id) => document.getElementById(id);
@@ -19,7 +19,7 @@ function el(tag, className, content) {
   return node;
 }
 
-export function initBlocking() {
+export function initBlocking({ business } = {}) {
   const search = $("block-search");
   const list = $("block-list");
   const status = $("block-status");
@@ -36,7 +36,7 @@ export function initBlocking() {
     if (product.is_blocked) li.classList.add("block-row--blocked");
     const info = el("div", "block-row__info");
     info.append(el("span", "block-row__name", product.name));
-    info.append(el("span", "caption", [product.unit, product.barcode].filter(Boolean).join(" · ")));
+    info.append(el("span", "caption", [unitText(product.unit, business), product.barcode].filter(Boolean).join(" · ")));
 
     const button = el("button", "switch block-switch");
     button.type = "button";

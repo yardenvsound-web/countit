@@ -5,6 +5,7 @@ import {
   ICON_WARNING, renderProductFields, loadUnits, fillUnits, fillCategories,
   readProductFields, validateProduct, parseQuantity, normalizeName,
   clearErrorsOnInput, setupStepper, readPrices, readExtraFields, priceMode, hasPriceValue,
+  showUnit, unitText, DEFAULT_UNIT,
 } from "./product-form.js";
 import { activeFields } from "./product-fields.js";
 import { loadCategories } from "./categories.js";
@@ -14,8 +15,9 @@ const $ = (id) => document.getElementById(id);
 
 export async function initNewProductPage(session) {
   const form = $("product-form");
+  const withUnit = showUnit(session.business);
   renderProductFields($("product-fields"), PREFIX, {
-    withQuantity: true, prices: priceMode(session), extraFields: activeFields(session.business),
+    withQuantity: true, withUnit, prices: priceMode(session), extraFields: activeFields(session.business),
   });
   clearErrorsOnInput(form, PREFIX);
   setupStepper(form, PREFIX);
@@ -29,12 +31,12 @@ export async function initNewProductPage(session) {
   // Existing products: for category suggestions and the duplicate-name warning
   let existing = [];
   const [unitsResult, productsResult, categoriesResult] = await Promise.allSettled([
-    loadUnits(),
+    withUnit ? loadUnits() : Promise.resolve([]),
     fetchAll(() => supabase.from("products").select("id, name, unit, category")),
     loadCategories(),
   ]);
   if (unitsResult.status === "fulfilled") {
-    fillUnits($(`${PREFIX}-unit`), unitsResult.value);
+    if (withUnit) fillUnits($(`${PREFIX}-unit`), unitsResult.value);
   } else {
     $("form-error").textContent = "אין חיבור לאינטרנט. נסו לרענן את הדף.";
   }
@@ -66,13 +68,15 @@ export async function initNewProductPage(session) {
     $("form-error").textContent = "";
 
     const fields = { ...readProductFields(form, PREFIX), extra_fields: readExtraFields(form) };
+    // Business without units (ADR-47): every new product is counted in DEFAULT_UNIT
+    if (!withUnit) fields.unit = DEFAULT_UNIT;
     const quantityRaw = $(`${PREFIX}-quantity`).value;
     if (!validateProduct(form, PREFIX, fields, { quantityRaw })) return;
     const quantity = parseQuantity(quantityRaw);
 
     const duplicate = existing.find((p) => normalizeName(p.name) === normalizeName(fields.name));
     if (duplicate && !allowDuplicate) {
-      showDuplicate(duplicate);
+      showDuplicate(duplicate, session.business);
       return;
     }
 
@@ -109,13 +113,14 @@ function setSaving(on) {
   button.textContent = on ? "שומר..." : "שמור והוסף לרשימה";
 }
 
-function showDuplicate(product) {
+function showDuplicate(product, business) {
   const box = $("duplicate-warning");
   const textEl = $("duplicate-text");
   textEl.innerHTML = ICON_WARNING;
   const strong = document.createElement("strong");
   strong.textContent = product.name;
-  textEl.append(" כבר יש מוצר בשם ", strong, ` (${product.unit}). לעבור אליו או להקים בכל זאת?`);
+  const unit = unitText(product.unit, business);
+  textEl.append(" כבר יש מוצר בשם ", strong, `${unit ? ` (${unit})` : ""}. לעבור אליו או להקים בכל זאת?`);
   $("duplicate-go").href = `products.html?q=${encodeURIComponent(product.name)}`;
   box.hidden = false;
   box.scrollIntoView({ block: "nearest" });

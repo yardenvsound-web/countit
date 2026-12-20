@@ -2,7 +2,7 @@
 // and the empty import template to download. Owner only, everything in the browser:
 // the file is never uploaded or saved.
 import { supabase } from "./supabase.js";
-import { loadUnits } from "./product-form.js";
+import { loadUnits, DEFAULT_UNIT } from "./product-form.js";
 import { loadCategories, groupCategories } from "./categories.js";
 import { toast } from "./logo.js";
 import {
@@ -17,7 +17,6 @@ const TEMPLATE_ROWS = 1000;
 const BATCH = 500;
 const MAX_PRICE = 1000000;
 const MAX_SKIPPED_SHOWN = 50;
-const DEFAULT_UNIT = "יחידות";
 // Same limits as the product form (js/product-form.js) and the category dialog
 const TEXT_LIMITS = { name: 120, category: 120, subcategory: 120, size_description: 120, notes: 500, barcode: 50 };
 const MAX_CATEGORY_NAME = 60;

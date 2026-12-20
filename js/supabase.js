@@ -43,7 +43,7 @@ export async function fetchSession() {
 
   const { data: business, error: businessError } = await supabase
     .from("businesses")
-    .select("id, slug, name, logo_path, current_count_id, show_prices_to_employees, business_type, product_fields")
+    .select("id, slug, name, logo_path, current_count_id, show_prices_to_employees, hide_unit, business_type, product_fields")
     .eq("id", profile.business_id)
     .maybeSingle();
   if (businessError) throw businessError;

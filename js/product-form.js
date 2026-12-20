@@ -22,6 +22,19 @@ export function priceMode({ profile, business }) {
   return business.show_prices_to_employees ? "sale" : "none";
 }
 
+// Unit of measure (ADR-47): a business may hide it. Then new products get DEFAULT_UNIT,
+// edits keep the stored unit, and the unit word is not shown anywhere.
+export const DEFAULT_UNIT = "יחידות";
+
+export function showUnit(business) {
+  return !business?.hide_unit;
+}
+
+// The unit to show next to a quantity, or "" when the business hides units
+export function unitText(unit, business) {
+  return showUnit(business) && unit ? unit : "";
+}
+
 // Optional text fields: [id suffix, label, maxlength]
 const OPTIONAL_FIELDS = [
   ["category", "קטגוריה (רשות)", 120],
@@ -34,7 +47,8 @@ const OPTIONAL_FIELDS = [
 // withQuantity: the new-product form also asks for the starting quantity.
 // prices: "all" | "sale" | "none" (see priceMode). Prices live in product_prices (ADR-46).
 // extraFields: the business's active product fields (Should 24), shown after the barcode.
-export function renderProductFields(container, prefix, { withQuantity = false, prices: mode = "none", extraFields = [] } = {}) {
+// withUnit: false when the business hides the unit of measure (ADR-47).
+export function renderProductFields(container, prefix, { withQuantity = false, withUnit = true, prices: mode = "none", extraFields = [] } = {}) {
   const id = (name) => `${prefix}-${name}`;
   const errorId = (name) => `${prefix}-${name}-error`;
 
@@ -50,6 +64,15 @@ export function renderProductFields(container, prefix, { withQuantity = false, p
         <p class="caption field-hint" id="${id("quantity")}-hint">אפשר 0, ואפשר מספר שלילי לסימון חוסר.</p>
         <p class="field-error" id="${errorId("quantity")}" role="alert"></p>
       </div>`
+    : "";
+
+  const unitField = withUnit
+    ? `<div class="field">
+      <label for="${id("unit")}">יחידת מידה <span class="required" aria-hidden="true">*</span></label>
+      <input id="${id("unit")}" name="unit" type="text" class="dropdown-input" readonly
+        placeholder="בחרו יחידה" required aria-describedby="${errorId("unit")}">
+      <p class="field-error" id="${errorId("unit")}" role="alert"></p>
+    </div>`
     : "";
 
   const optional = OPTIONAL_FIELDS.map(([name, label, max]) => `
@@ -78,12 +101,7 @@ export function renderProductFields(container, prefix, { withQuantity = false, p
       <p class="field-error" id="${errorId("name")}" role="alert"></p>
     </div>
     ${quantityField}
-    <div class="field">
-      <label for="${id("unit")}">יחידת מידה <span class="required" aria-hidden="true">*</span></label>
-      <input id="${id("unit")}" name="unit" type="text" class="dropdown-input" readonly
-        placeholder="בחרו יחידה" required aria-describedby="${errorId("unit")}">
-      <p class="field-error" id="${errorId("unit")}" role="alert"></p>
-    </div>
+    ${unitField}
     ${optional}
     <div class="extra-fields" data-extra-fields></div>
     <div class="field">
@@ -108,7 +126,8 @@ export function renderProductFields(container, prefix, { withQuantity = false, p
   }
 
   // Unit: pick from the list only. Category: type freely, or pick an existing one.
-  setupDropdown(container.querySelector(`#${id("unit")}`), { editable: false });
+  const unitInput = container.querySelector(`#${id("unit")}`);
+  if (unitInput) setupDropdown(unitInput, { editable: false });
   setupDropdown(container.querySelector(`#${id("category")}`), { editable: true });
 }
 
@@ -335,7 +354,8 @@ export function readProductFields(form, prefix) {
   const value = (name) => form.querySelector(`#${prefix}-${name}`)?.value;
   return {
     name: clean(value("name")),
-    unit: clean(value("unit")),
+    // undefined when the form has no unit field (hidden units): the caller decides
+    unit: form.querySelector(`#${prefix}-unit`) ? clean(value("unit")) : undefined,
     category: clean(value("category")),
     subcategory: clean(value("subcategory")),
     size_description: clean(value("size_description")),
@@ -432,7 +452,7 @@ export function validateProduct(form, prefix, fields, { quantityRaw } = {}) {
   if (quantityRaw !== undefined && parseQuantity(quantityRaw) === null) {
     errors.push(["quantity", "יש להזין כמות (אפשר 0 או מספר שלילי)"]);
   }
-  if (!fields.unit) errors.push(["unit", "יש לבחור יחידת מידה"]);
+  if (form.querySelector(`#${prefix}-unit`) && !fields.unit) errors.push(["unit", "יש לבחור יחידת מידה"]);
   const prices = readPrices(form, prefix);
   for (const [name] of PRICE_FIELDS) {
     if (prices && name in prices && Number.isNaN(prices[name])) errors.push([name, "יש להזין מחיר תקין (0 ומעלה)"]);
