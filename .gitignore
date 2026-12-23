@@ -90,3 +90,6 @@ clients/
 
 # Local database backups (dev/backup.js): real customer data, never commit
 backups/
+
+# Status reports with real client data
+reports/
